@@ -12,10 +12,14 @@ button{font:inherit;min-height:44px;padding:8px 16px;background:none;color:inher
 #new{display:none;border:2px solid var(--red);padding:10px 14px;margin-bottom:12px;align-items:center;gap:16px}#new.on{display:flex}#new svg{flex:none}
 details{border-top:1px solid var(--line);margin-top:16px;padding-top:10px}summary{cursor:pointer;min-height:32px}
 textarea{width:100%;height:90px;font:16px monospace;background:none;color:inherit}.r{display:flex;align-items:center;gap:16px;border-top:1px solid var(--line);padding:8px 0;flex-wrap:wrap}
-.r b{min-width:84px}.r span{display:flex;align-items:center;gap:6px}#top{margin-bottom:12px}progress{width:100%;height:10px;accent-color:var(--red);display:block}#hint{width:100%;margin-bottom:12px;font-weight:700}.q{margin:0}</style>
+.r b{min-width:84px}.r span{display:flex;align-items:center;gap:6px}#top{margin-bottom:12px}progress{width:100%;height:10px;accent-color:var(--red);display:block}#hint{width:100%;margin-bottom:12px;font-weight:700}.q{margin:0}#more{width:100%;margin-top:12px;border-color:var(--red);font-weight:700}#all{border:2px solid var(--red);padding:14px;margin:12px 0}#all h2{font-size:19px;line-height:1.2;margin:0 0 8px}#opts,#olds{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:12px}#opts button{padding:12px 18px}#olds{opacity:.45}#want{height:80px;border:1px solid var(--line);border-radius:4px;padding:8px 12px;font-family:inherit}#ask,#close{margin-top:8px}[hidden]{display:none!important}</style>
 <h1>Tap the word that's easier to read</h1><div id=top><label for=bar id=prog>Loading…</label><progress id=bar max=1 value=0></progress></div>
 <div id=new></div><button id=hint>What's the word?</button><div id=pair><button id=L aria-label="Left word" disabled></button><button id=R aria-label="Right word" disabled></button></div>
 <div class=two><button id=LL aria-pressed=false>Looks better</button><button id=RL aria-pressed=false>Looks better</button></div>
+<button id=more aria-expanded=false aria-controls=all disabled>I don't like either: show all options</button>
+<section id=all hidden><h2 id=allh></h2><p class=q>Tap one if you like it best.</p><div id=opts></div><div id=oldbox><p class=q>Already ruled out:</p><div id=olds></div></div>
+<label for=want>None of these? Describe the symbol you want</label><textarea id=want maxlength=1000 placeholder="e.g. a tall c with the k's arms inside it"></textarea>
+<button id=ask>Ask for a new symbol</button> <button id=close>Close</button><p id=askmsg role=status class=q></p></section>
 <p class=q>Optional, before you tap a word. The worse one:</p><div class=two><button id=wrong aria-pressed=false>Looks like another letter</button><button id=busy aria-pressed=false>Too busy</button></div>
 <label for=note>Note</label><input id=note maxlength=300 autocomplete=off placeholder="e.g. left s looks like a z">
 <div id=row><button id=tie disabled>No difference</button><button id=bad disabled>Both bad</button><button id=undo disabled>Undo</button></div>
@@ -25,7 +29,7 @@ textarea{width:100%;height:90px;font:16px monospace;background:none;color:inheri
 <script>
 const D=__DATA__,$=x=>document.getElementById(x),EVERY=6,SURE=1.2,CAP=7;
 const TARGETS=[...D.singles,...D.known.filter(k=>k in D.cand),...D.combos];
-let log=[],cur=null,hinted=false;
+let log=[],cur=null,hinted=false,waiting4=new Set(); // waiting4: symbols you asked me to redraw, skipped until new shapes exist
 const count=t=>D.cand[t].length;
 const unlocked=()=>[...D.known,...D.combos.slice(0,Math.floor(log.length/EVERY))];
 // symbols not introduced yet are drawn as their two separate letters
@@ -40,17 +44,17 @@ const pairs=n=>{const p=[];for(let a=0;a<n;a++)for(let b=a+1;b<n;b++)p.push([a,b
 const pick=a=>a[Math.floor(Math.random()*a.length)];
 const played=t=>log.filter(l=>t in l.a).length;
 // A letter is settled once its leader is clearly ahead, or after enough tries to call the top shapes equal.
-function settled(t,R){const n=played(t),ps=pairs(count(t)).length;if(!R[t]||n<Math.max(3,ps))return false;return R[t][0].s-R[t][1].s>=SURE||n>=CAP+ps-1}
-function next(){const open=[...D.singles,...unlocked().filter(k=>k in D.cand)],R=fitAll(),fresh=D.combos.find(t=>unlocked().includes(t)&&!played(t));
-  const left=TARGETS.filter(t=>!settled(t,R));$("bar").value=TARGETS.length-left.length;$("prog").textContent=left.length?`${TARGETS.length-left.length} of ${TARGETS.length} symbols settled`:"All settled. You can stop here!";
-  let t=fresh;if(!t){const last=log.slice(-5).flatMap(l=>Object.keys(l.a)),a=open.filter(t=>left.includes(t)),b=a.filter(t=>!last.includes(t)),c=b.length?b:a.length?a:open,m=Math.min(...c.map(played));t=pick(c.filter(t=>played(t)===m))}
+function settled(t,R){if(waiting4.has(t))return true;const n=played(t),ps=pairs(count(t)).length;if(!R[t]||n<Math.max(3,ps))return false;return R[t][0].s-R[t][1].s>=SURE||n>=CAP+ps-1}
+function next(){const open=[...D.singles,...unlocked().filter(k=>k in D.cand)],R=fitAll(),fresh=D.combos.find(t=>unlocked().includes(t)&&!played(t)&&!waiting4.has(t));
+  const left=TARGETS.filter(t=>!settled(t,R));$("bar").value=TARGETS.length-left.length;$("prog").textContent=left.length?`${TARGETS.length-left.length-waiting4.size} of ${TARGETS.length} symbols settled`:"All done for this round. You can stop here!";if(waiting4.size)$("prog").textContent+=` (new shapes requested: ${[...waiting4].join(", ")})`;
+  let t=fresh;if(!t){const last=log.slice(-5).flatMap(l=>Object.keys(l.a)),a=open.filter(t=>left.includes(t)),b=a.filter(t=>!last.includes(t)),c=b.length?b:a.length?a:open.filter(t=>!waiting4.has(t)),m=Math.min(...c.map(played));t=pick(c.filter(t=>played(t)===m))}
   // first every pairing once, then only the two current leaders
   const n=(a,b)=>log.filter(l=>t in l.a&&(l.a[t]===a&&l.b[t]===b||l.a[t]===b&&l.b[t]===a)).length;
   let p=pairs(count(t)).find(p=>!n(...p))||[R[t][0].i,R[t][1].i];if(Math.random()<.5)p=[p[1],p[0]];
   const used=log.map(l=>l.w),ws=D.use[t],few=Math.min(...ws.map(w=>used.filter(u=>u===w).length));
   cur={l:{[t]:p[0]},r:{[t]:p[1]},w:pick(ws.filter(w=>used.filter(u=>u===w).length===few)),s:"l"};draw(fresh)}
 function draw(fresh){const h=46;$("L").innerHTML=word(cur.w,h,cur.l);$("R").innerHTML=word(cur.w,h,cur.r);
-  hinted=false;$("hint").textContent="What's the word?";$("new").className=fresh?"on":"";if(fresh)$("new").innerHTML=`<svg height=52 viewBox="0 0 333 900" fill-rule=evenodd><path d="${D.cand[fresh][0]}"/></svg><div><b>New symbol: ${fresh}</b><br>From now on "${fresh}" is one symbol, as in "${cur.w}". You are comparing versions of it now.</div>`;
+  panel(false);hinted=false;$("hint").textContent="What's the word?";$("new").className=fresh?"on":"";if(fresh)$("new").innerHTML=`<svg height=52 viewBox="0 0 333 900" fill-rule=evenodd><path d="${D.cand[fresh][0]}"/></svg><div><b>New symbol: ${fresh}</b><br>From now on "${fresh}" is one symbol, as in "${cur.w}". You are comparing versions of it now.</div>`;
   const prev=log[log.length-1];$("info").textContent=`${log.length} choices`+(prev&&prev.w?`. Last word: ${prev.w}`:"");
   $("code").value=log.map(token).join(".");$("undo").disabled=!log.length;rank()}
 const enc=o=>Object.entries(o).map(([k,v])=>k+v).join(""),token=l=>enc(l.a)+(l.tie?"_":"-")+enc(l.b)+l.s;
@@ -76,20 +80,39 @@ function choose(k){if(!ready)return;const {l,r,w,s}=cur,x=k==="r"?{a:r,b:l,w,s}:
   if(hinted)d.hint=true;for(const c of ["wrong","busy"]){if($(c).getAttribute("aria-pressed")==="true")d[c]=true;$(c).setAttribute("aria-pressed",false)}
   setLooks("");$("note").value="";
   x.id=Date.now()+"-"+Math.random().toString(36).slice(2,8);log.push(x);send(()=>db.doc("round2/"+x.id).set(d));next()}
+function panel(open){$("all").hidden=!open;$("more").setAttribute("aria-expanded",open);if(!open)return;
+  const t=Object.keys(cur.l)[0],svg=d=>`<svg height=70 viewBox="0 0 333 900" fill-rule=evenodd><path d="${d}"/></svg>`;
+  $("allh").textContent=`All options for "${t}" (word: ${cur.w})`;$("askmsg").textContent="";
+  $("opts").innerHTML=D.cand[t].map((d,i)=>`<button data-i=${i} aria-label="Option ${i+1}">${svg(d)}</button>`).join("");
+  $("oldbox").hidden=!D.old[t];$("olds").innerHTML=(D.old[t]||[]).map(svg).join("")}
+$("more").onclick=()=>panel($("all").hidden);$("close").onclick=()=>panel(false);
+// choosing from the panel beats both shapes that were on screen
+$("opts").onclick=e=>{const b=e.target.closest("button");if(!b)return;const t=Object.keys(cur.l)[0],i=+b.dataset.i,w=cur.w;
+  if(i===cur.l[t])return choose("l");if(i===cur.r[t])return choose("r");
+  for(const o of [cur.l[t],cur.r[t]]){const x={a:{[t]:i},b:{[t]:o},w,s:"l",id:Date.now()+"-"+Math.random().toString(36).slice(2,8)};log.push(x);const d={pick:token(x),word:w,at:Date.now(),fromPanel:true};send(()=>db.doc("round2/"+x.id).set(d))}
+  next()};
+$("ask").onclick=async()=>{const t=Object.keys(cur.l)[0],text=$("want").value.trim();
+  if(!text){$("askmsg").textContent="Type a short description first.";return}
+  if(!db){$("askmsg").textContent="Saving is not available, so this was not sent. Copy it into the chat.";return}
+  $("ask").disabled=true;$("askmsg").textContent="Sending…";
+  const id=Date.now()+"-"+t;
+  await db.doc("requests/"+id).set({symbol:t,word:cur.w,left:cur.l[t],right:cur.r[t],text,at:Date.now(),done:false}).then(()=>{waiting4.add(t);$("want").value="";next()},e=>{$("askmsg").textContent=`Not sent (${e.code||e}). Your text is still here.`});
+  $("ask").disabled=false};
 let looks="";const setLooks=v=>{looks=v;$("LL").setAttribute("aria-pressed",v==="l");$("RL").setAttribute("aria-pressed",v==="r")};
 $("LL").onclick=()=>setLooks(looks==="l"?"":"l");$("RL").onclick=()=>setLooks(looks==="r"?"":"r");$("bad").onclick=()=>choose("b");
 for(const c of ["wrong","busy"])$(c).onclick=()=>$(c).setAttribute("aria-pressed",$(c).getAttribute("aria-pressed")!=="true");
 $("hint").onclick=()=>{hinted=true;$("hint").textContent=cur.w};
 $("L").onclick=()=>choose("l");$("R").onclick=()=>choose("r");$("tie").onclick=()=>choose("t");
 $("undo").onclick=()=>{const x=log.pop();send(()=>db.doc("round2/"+x.id).delete());next()};
-document.onkeydown=e=>{if(["code","note"].includes(e.target.id)||e.repeat)return;const k={ArrowLeft:"l",ArrowRight:"r",ArrowDown:"t"}[e.key];if(k){e.preventDefault();choose(k)}};
+document.onkeydown=e=>{if(["code","note","want"].includes(e.target.id)||e.repeat)return;const k={ArrowLeft:"l",ArrowRight:"r",ArrowDown:"t"}[e.key];if(k){e.preventDefault();choose(k)}};
 const dec=x=>{const o={};for(const [,k,v] of x.matchAll(/([A-Z]+|[a-z]+)(\d)/g)){if(!(k in D.use)||+v>=count(k))throw Error("bad pick: "+x);o[k]=+v}return o};
 const parse=x=>{const m=x.match(/^((?:[A-Za-z]+\d)+)([-_])((?:[A-Za-z]+\d)+)([sl])$/);if(!m)throw Error("bad pick: "+x);return{a:dec(m[1]),b:dec(m[3]),tie:m[2]==="_",s:m[4]}};
 async function start(){
   const late=new Promise(r=>setTimeout(()=>r("late"),10000));
   if(self.claude?.use){const got=await Promise.race([claude.use("db"),late]);if(got&&got!=="late"){db=got;
     const snap=await Promise.race([db.collection("round2").limit(1000).get(),late]);
-    if(snap==="late")failed="earlier picks did not load";else log=snap.docs.map(d=>({...parse(d.data().pick),w:d.data().word,id:d.id}))}}
-  ready=true;for(const b of ["L","R","tie","bad"])$(b).disabled=false;status();next()}
-next();start().catch(e=>{failed=e.code||String(e);ready=true;for(const b of ["L","R","tie","bad"])$(b).disabled=false;status();next()});
+    if(snap==="late")failed="earlier picks did not load";else{const rq=await Promise.race([db.collection("requests").limit(1000).get(),late]);if(rq==="late")failed="earlier requests did not load";else waiting4=new Set(rq.docs.map(d=>d.data()).filter(d=>!d.done&&d.symbol in D.cand).map(d=>d.symbol));
+      log=snap.docs.map(d=>({...parse(d.data().pick),w:d.data().word,id:d.id}))}}}
+  ready=true;for(const b of ["L","R","tie","bad","more"])$(b).disabled=false;status();next()}
+next();start().catch(e=>{failed=e.code||String(e);ready=true;for(const b of ["L","R","tie","bad","more"])$(b).disabled=false;status();next()});
 </script></html>

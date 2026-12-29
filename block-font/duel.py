@@ -12,6 +12,9 @@ EXTRA = dict(a=["004880", "00088880 0484", "088880000484"], d=["0008868200"], e=
   ng=["00088088 .62", "00088880 4480"], ck=["0800 880480 .74", "0800 880480 0888"],
   oo=["0800808808 0484", "0888008008"], ea=["88080080 0474 .66"], ou=["08008088 .44"], ow=["0820466088 0888", "88800488"],
   ay=["084488 4440 2262"], oi=["00088400"], oa=["0800808808 0383"], au=["08008088 0484"])
+# lost in round 1: shown in the "all options" panel for reference only
+OLD = dict(d=["0888 4840 0080"], e=["880480 0484"], f=["0800 0484"], s=["88088000"], t=["4840 0686"], z=["088000"],
+  ch=["080484 8880"], ng=["0008888040"], ck=["0800 2820 882480"])
 seen = {}
 for k in CAND:
     CAND[k] += EXTRA.get(k, [])
@@ -59,7 +62,7 @@ assert set(known + combos) >= {k for k in targets if len(k) == 2}
 for w in ("garden", "street", "window"): use["WEIGHT"].append(w) if w not in use["WEIGHT"] else None   # used by renders.js
 data = dict(cand={k: [path(s) for s in CAND[k]] for k in targets}, spec={k: CAND[k] for k in targets}, glyphs=glyphs, styled=styled,
   names={k: [n for n, _ in v] for k, v in STYLES.items()}, use=use, tok={w: words[w] for k in use for w in use[k]},
-  singles=singles, combos=combos, known=known)
+  singles=singles, combos=combos, known=known, old={k: [path(s) for s in v] for k, v in OLD.items()})
 html = open("duel_template.html").read(); assert html.count("__DATA__") == 1
 open("letter-duel.html", "w").write(html.replace("__DATA__", json.dumps(data, separators=(",", ":"))))
 print(len(targets), "symbols,", sum(map(len, CAND.values())), "shapes;", "pairs:", sum(len(CAND[k]) * (len(CAND[k]) - 1) // 2 for k in targets))
