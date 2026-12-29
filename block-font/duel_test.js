@@ -3,6 +3,8 @@ await p.addInitScript(()=>{const S=()=>JSON.parse(localStorage.db||"{}"),W=o=>lo
  window.claude={use:async()=>({doc:x=>({set:async d=>{const o=S();o[x.split("/")[1]]=d;W(o)},delete:async()=>{const o=S();delete o[x.split("/")[1]];W(o)}}),collection:()=>({limit:()=>({get:async()=>({docs:Object.keys(S()).sort().map(id=>({id,data:()=>S()[id]}))})})})})}});
 let err=null;p.on('pageerror',e=>err=e);const url='file://'+process.cwd()+'/letter-duel.html';await p.goto(url);await p.waitForFunction(()=>ready);await p.screenshot({path:'d1.png'});
 const intro=[];
+await p.fill('#note','hi');await p.click('#RL');await p.click('#L');let q=await p.evaluate(()=>{const d=Object.values(JSON.parse(localStorage.db))[0];return [d.note,d.looks,note.value,log.length]});
+if(q.join()!=='hi,b,,1')throw Error('feedback '+q);await p.click('#undo');
 // simulated reader always prefers the highest-numbered version
 for(let i=0;i<400;i++){const c=await p.evaluate(()=>({l:Object.values(cur.l).reduce((a,b)=>a+b),r:Object.values(cur.r).reduce((a,b)=>a+b),n:document.getElementById('new').className==='on'?Object.keys(cur.l)[0]+'@'+log.length:0}));if(c.n){intro.push(c.n);if(intro.length===3)await p.screenshot({path:'d2.png'})}
  await p.keyboard.press(c.l>c.r?'ArrowLeft':c.l<c.r?'ArrowRight':'ArrowDown');if(err)throw err}

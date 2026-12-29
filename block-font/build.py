@@ -13,21 +13,27 @@ from shapely.geometry.polygon import orient
 from shapely.ops import unary_union
 
 # Strokes on a 0..8 grid: digit pairs are x,y (y up). Space = pen lift, "." = dot, "#" = filled shape.
-SHARED = dict(c="88080080", h="0800 058580", i="4840", j="888000", l="080080", m="00088880 4840",
-  n="00088880", o="0800808808", q="0800808808 4471", r="000888", t="0888 4840", u="08008088",
-  v="084088", w="08008088 4840", x="0880 0088", y="084488 4440",
-  # combined consonants: dot = changed sound; th = t and h overlaid
-  th="0800 4840 8880 0484", sh="0880 .66", ch="88080080 .54", ph="00088604 .72", ng="00088880 .43", ck="880480 .74",
-  # vowel pairs: the second vowel is drawn inside or on the first
+SHARED = dict(c="88080080", h="0800 058580", i="4440 .47", l="080080", m="00088880 4840",
+  n="00088880", o="0800808808", q="8088080484", r="000888", s="88058300", t="0888 4840", u="08008088",
+  v="084088", w="08008088 4840", x="0880 0088", y="084488 4440", j="88800003",
+  # combined consonants, each one full-size letter hinting at both parts: th = t + h, ch = c around h, dot = h or nasal/hard ending
+  th="0800 4840 8880 0484", sh="88058300 .71", ch="88080080 4843", ph="00088604 .72", ng="00088880 .43", ck="880480 .74",
+  # vowel pairs: a-pairs are peaks, o-pairs are closed pointed shapes
   ee="0282 0686", ea="00488000", ai="004880 4840", ay="004880 .42", au="004880 0888",
-  oo="0800808808 2622626626", oi="0800808808 4840", oa="0800808808 114771", ow="0800808808 174177", ou="0800808808 .44")
+  oo="0888008008", oi="00088400", oa="08884008", ow="88800488", ou="4804408448")
 TRAINER = dict(SHARED, a="004880 2363", b="0800808505", d="8880000585", e="88080080 0474",
-  f="880800 0474", g="880800808444", k="0800 880480", p="0008888404", s="880804848000", z="08880080")
-# Full: fewest strokes that still echo the Roman letter. Base line added = voiced: t/d p/b k/g s/z
-FULL = dict(SHARED, a="004880", e="0484", f="0800 0484", p="00088604", b="00088604 0080",
-  d="0888 4840 0080", k="880480", g="88048000", s="0880", z="088000")
+  f="880800 0474", g="8808008084", k="0800 880480", p="0008888404", z="08880080")
+# Full: fewer strokes that still echo the Roman letter. Base line added = voiced: t/d p/b k/g
+FULL = dict(SHARED, a="004880", e="880480 0484", f="0800 0484", p="00088604", b="00088604 0080",
+  d="0888 4840 0080", k="880480", g="88048000", z="088000")
+def lines(spec):
+    """Visual complexity: straight strokes plus dots."""
+    return sum(1 if st[0] == "." else len(st) // 2 - 1 for st in spec.split())
+LINES = range(2, 5)   # every symbol uses 2 to 4 lines
+for t in (TRAINER, FULL):
+    for k, v in t.items(): assert lines(v) in LINES, (k, lines(v))
 # added inside c and g when they sound like s and j
-SOFT = {TRAINER["c"]: " 3553", TRAINER["g"]: " .46", FULL["g"]: " .74"}
+SOFT = {TRAINER["c"]: " 3553", TRAINER["g"]: " .45", FULL["g"]: " .74"}
 PUNCT = {".": "#00028280", ",": "#028200", ":": "#00028280 #05078785", ";": "#028200 #05078785",
   "!": "#088843 #00018180", "-": "#04058584", "–": "#04058584", "—": "#04058584", "_": "#00018180",
   "'": "#286825", "’": "#286825", "‘": "#286865", '"': "#083805 #588855", "”": "#083805 #588855",
@@ -49,9 +55,8 @@ for table in (TRAINER, FULL, DIGITS):
 VOWELS = [*"aeiouy", "ee", "ea", "ai", "ay", "au", "oo", "oi", "oa", "ow", "ou"]
 W, SIDE, BOT, TOP = 333, 30, -110, 790   # a third of a square wide, so three letters fill one square
 CELL = (SIDE, BOT, W - SIDE, TOP)
-SMALL = (65, BOT, W - 65, 290)
+STROKE = 56   # one thickness for every symbol
 CORNER = 85   # corner radius; 0 = square
-INK = .38   # target black share, so every square looks about equally dense
 
 def fillet(pts, radius):
     """Round the right-angle corners of a polyline; diagonal joints stay sharp."""
@@ -91,9 +96,7 @@ def strokes(spec, rect, s, corner=0):
     return g
 
 def draw(spec, rect, cap=False, italic=False):
-    area = (rect[2] - rect[0]) * (rect[3] - rect[1])
-    widths = range(42, 73, 3) if rect == CELL else range(36, 49, 3)
-    g = min((strokes(spec, rect, s, CORNER if rect == CELL else CORNER * .4) for s in widths), key=lambda g: abs(g.area / area - INK))
+    g = strokes(spec, rect, STROKE, CORNER)
     if cap: g = g.union(box(SIDE, -190, W - SIDE, -148))
     if italic: g = g.union(box(0, 828, W, 870))
     return g
@@ -180,9 +183,9 @@ def build(name, table, inter_path, out, italic=False):
         for up in (False, True):
             n = "u_" + b.upper() if up else "l_" + b
             add(n, to_glyph(draw(spec, CELL, up, italic)))
-            if len(b) == 1:
+            if len(b) == 1:   # .sil marks silent letters for later use; drawn the same for now
                 cmap[ord(b.upper() if up else b)] = n
-                add(n + ".sil", to_glyph(draw(spec, SMALL, up, italic)))
+                add(n + ".sil", to_glyph(draw(spec, CELL, up, italic)))
             if b in "cg": add(n + ".soft", to_glyph(draw(spec + SOFT[spec], CELL, up, italic)))
     for ch, spec in PUNCT.items():
         n = f"p{ord(ch):04X}"
@@ -210,8 +213,8 @@ def build(name, table, inter_path, out, italic=False):
     glyf = fb.font["glyf"]
     fb.setupHorizontalMetrics({n: (a, getattr(glyf[n], "xMin", 0)) for n, a in metrics.items()})
     fb.setupHorizontalHeader(ascent=890, descent=-210)
-    fb.setupNameTable(dict(familyName=name, styleName=style, uniqueFontIdentifier=f"{name}-{style}-0.5",
-        fullName=f"{name} {style}", psName=name.replace(" ", "") + "-" + style, version="Version 0.5",
+    fb.setupNameTable(dict(familyName=name, styleName=style, uniqueFontIdentifier=f"{name}-{style}-0.6",
+        fullName=f"{name} {style}", psName=name.replace(" ", "") + "-" + style, version="Version 0.6",
         licenseDescription="SIL Open Font License 1.1. Some symbols derived from Inter, (c) The Inter Project Authors."))
     fb.setupOS2(sTypoAscender=890, sTypoDescender=-210, sTypoLineGap=0, usWinAscent=890, usWinDescent=210,
                 sxHeight=TOP, sCapHeight=TOP, achVendID="NONE", fsSelection=0x01 if italic else 0x40)
