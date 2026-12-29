@@ -15,12 +15,12 @@ from shapely.ops import unary_union
 # Strokes on a 0..8 grid: digit pairs are x,y (y up). Space = pen lift, "." = dot, "#" = filled shape.
 SHARED = dict(c="88080080", h="0800 058580", i="4440 .47", l="080080", m="00088880 4840",
   n="00088880", o="0800808808", q="8088080484", r="000888", s="88058300", t="0888 4840", u="08008088",
-  v="084088", w="08008088 4840", x="0880 0088", y="084488 4440", j="88800003",
+  v="084088", w="08008088 4840", x="0880 0088", y="084488 4440", j="888000",
   # combined consonants, each one full-size letter hinting at both parts: th = t + h, ch = c around h, dot = h or nasal/hard ending
-  th="0800 4840 8880 0484", sh="88058300 .71", ch="88080080 4843", ph="00088604 .72", ng="00088880 .43", ck="880480 .74",
-  # vowel pairs: a-pairs are peaks, o-pairs are closed pointed shapes
-  ee="0282 0686", ea="00488000", ai="004880 4840", ay="004880 .42", au="004880 0888",
-  oo="0888008008", oi="00088400", oa="08884008", ow="88800488", ou="4804408448")
+  th="0800 4840 8880 0484", sh="88058300 .71", ch="88080080 4843", ph="0008888404 .62", ng="00088880 .43", ck="880480 .74",
+  # vowel pairs, still being chosen
+  ee="0888 0484 0080", ea="00488000", ai="002850 8880", ay="004880 .42", au="004880 0888",
+  oo="0800808808 .44", oi="0800808808 4840", oa="08884008", ow="0800808808 4044", ou="4804408448")
 TRAINER = dict(SHARED, a="004880 2363", b="0800808505", d="8880000585", e="88080080 0474",
   f="880800 0474", g="8808008084", k="0800 880480", p="0008888404", z="08880080")
 # Full: fewer strokes that still echo the Roman letter. Base line added = voiced: t/d p/b k/g
@@ -29,7 +29,7 @@ FULL = dict(SHARED, a="004880", e="880480 0484", f="0800 0484", p="00088604", b=
 def lines(spec):
     """Visual complexity: straight strokes plus dots."""
     return sum(1 if st[0] == "." else len(st) // 2 - 1 for st in spec.split())
-LINES = range(2, 5)   # every symbol uses 2 to 4 lines
+LINES = range(2, 6)   # every symbol uses 2 to 5 lines (a closed o already takes 4)
 for t in (TRAINER, FULL):
     for k, v in t.items(): assert lines(v) in LINES, (k, lines(v))
 # added inside c and g when they sound like s and j

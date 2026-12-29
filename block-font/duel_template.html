@@ -12,47 +12,45 @@ button{font:inherit;min-height:44px;padding:8px 16px;background:none;color:inher
 #new{display:none;border:2px solid var(--red);padding:10px 14px;margin-bottom:12px;align-items:center;gap:16px}#new.on{display:flex}#new svg{flex:none}
 details{border-top:1px solid var(--line);margin-top:16px;padding-top:10px}summary{cursor:pointer;min-height:32px}
 textarea{width:100%;height:90px;font:16px monospace;background:none;color:inherit}.r{display:flex;align-items:center;gap:16px;border-top:1px solid var(--line);padding:8px 0;flex-wrap:wrap}
-.r b{min-width:84px}.r span{display:flex;align-items:center;gap:6px}</style>
-<h1>Tap the word that's easier to read</h1><p>To say more, mark which looks better or type a note first, then tap the word.</p>
-<div id=new></div><div id=pair><button id=L aria-label="Left word" disabled></button><button id=R aria-label="Right word" disabled></button></div>
+.r b{min-width:84px}.r span{display:flex;align-items:center;gap:6px}#top{margin-bottom:12px}progress{width:100%;height:10px;accent-color:var(--red);display:block}#hint{width:100%;margin-bottom:12px;font-weight:700}.q{margin:0}</style>
+<h1>Tap the word that's easier to read</h1><div id=top><label for=bar id=prog>Loading…</label><progress id=bar max=1 value=0></progress></div>
+<div id=new></div><button id=hint>What's the word?</button><div id=pair><button id=L aria-label="Left word" disabled></button><button id=R aria-label="Right word" disabled></button></div>
 <div class=two><button id=LL aria-pressed=false>Looks better</button><button id=RL aria-pressed=false>Looks better</button></div>
-<label for=note>Note on this pair (optional)</label><input id=note maxlength=300 autocomplete=off placeholder="e.g. left s looks like a z">
+<p class=q>Optional, before you tap a word. The worse one:</p><div class=two><button id=wrong aria-pressed=false>Looks like another letter</button><button id=busy aria-pressed=false>Too busy</button></div>
+<label for=note>Note</label><input id=note maxlength=300 autocomplete=off placeholder="e.g. left s looks like a z">
 <div id=row><button id=tie disabled>No difference</button><button id=bad disabled>Both bad</button><button id=undo disabled>Undo</button></div>
 <p id=info></p><p id=save role=status>Loading your saved picks…</p>
 <details><summary>Ratings so far</summary><p>Extra wins per 100 matches compared with the starting shape, which is always 0. Matches played are in brackets; ignore anything under about 8.</p><div id=rank>None yet.</div></details>
 <details><summary>Results code (backup)</summary><p>Only needed if saving fails: copy this into the chat.</p><textarea id=code readonly aria-label="Results code"></textarea></details>
 <script>
-const D=__DATA__,$=x=>document.getElementById(x),STY=["CORNERS","WEIGHT","WIDTH"],EVERY=12,FIRST=30;
-let log=[],cur=null,seenNew=0;
-const count=t=>t in D.names?D.names[t].length:D.cand[t].length;
-const unlocked=()=>D.combos.slice(0,Math.max(0,Math.min(D.combos.length,Math.floor((log.length-FIRST)/EVERY)+1)));
+const D=__DATA__,$=x=>document.getElementById(x),EVERY=6,SURE=1.2,CAP=7;
+const TARGETS=[...D.singles,...D.known.filter(k=>k in D.cand),...D.combos];
+let log=[],cur=null,hinted=false;
+const count=t=>D.cand[t].length;
+const unlocked=()=>[...D.known,...D.combos.slice(0,Math.floor(log.length/EVERY))];
 // symbols not introduced yet are drawn as their two separate letters
-function word(w,h,team){const un=unlocked(),t=Object.keys(team)[0],v=team[t],S=t in D.styled?D.styled[t][v]:null,W=S?S.w:333;let x=0,out="";
+function word(w,h,team){const un=unlocked(),W=333;let x=0,out="";
   for(const [k,f] of D.tok[w]){
     const parts=k.length===2&&!un.includes(k)?[...k]:[k];
     for(const p of parts){const form=f;
-      const d=S?S[form][p]:(p in team&&form==="n")?D.cand[p][team[p]]:D.glyphs[form][p];
+      const d=(p in team&&form==="n")?D.cand[p][team[p]]:D.glyphs[form][p];
       if(!d)throw Error("no glyph "+p+form);out+=`<path transform="translate(${x} 0)" d="${d}"/>`;x+=W}}
   const H=h;return `<svg height="${H}" width="${H*x/900}" viewBox="0 0 ${x} 900" fill-rule="evenodd">${out}</svg>`}
 const pairs=n=>{const p=[];for(let a=0;a<n;a++)for(let b=a+1;b<n;b++)p.push([a,b]);return p};
 const pick=a=>a[Math.floor(Math.random()*a.length)];
 const played=t=>log.filter(l=>t in l.a).length;
-const symbols=w=>[...new Set(D.tok[w].filter(([k,f])=>f==="n").map(([k])=>k).filter(k=>k in D.cand&&(k.length===1||unlocked().includes(k))))];
-function next(){const s="l",fresh=unlocked().find(t=>!played(t));
-  if(!fresh&&log.length%2){ // team match: one word, two lineups differing in 2 to 4 symbols
-    const all=[...D.singles,...unlocked()],least=[...all].sort((a,b)=>played(a)-played(b)).slice(0,6);let w,sy;
-    do{w=pick(D.use[pick(least)]);sy=symbols(w)}while(sy.length<2);
-    sy=sy.sort(()=>Math.random()-.5).slice(0,4);const l={},r={};
-    for(const k of sy){const p=pick(pairs(count(k)));[l[k],r[k]]=Math.random()<.5?p:[p[1],p[0]]}
-    cur={l,r,w,s};return draw()}
-  // solo match: only one symbol or one style differs
-  let t=fresh;if(!t){const last=log.slice(-8).flatMap(l=>Object.keys(l.a)),pool=[...D.singles,...STY,...unlocked()],solo=t=>log.filter(l=>t in l.a&&Object.keys(l.a).length===1).length;
-    const c=pool.filter(t=>!last.includes(t)),use=c.length?c:pool,f=t=>Math.floor(solo(t)/pairs(count(t)).length),m=Math.min(...use.map(f));t=pick(use.filter(t=>f(t)===m).slice(0,8))}
-  const n=(a,b)=>log.filter(l=>t in l.a&&(l.a[t]===a&&l.b[t]===b||l.a[t]===b&&l.b[t]===a)).length,ps=pairs(count(t)),mn=Math.min(...ps.map(p=>n(...p)));
-  let p=pick(ps.filter(p=>n(...p)===mn));if(Math.random()<.5)p=[p[1],p[0]];
-  cur={l:{[t]:p[0]},r:{[t]:p[1]},w:pick(D.use[t]),s};draw(fresh)}
+// A letter is settled once its leader is clearly ahead, or after enough tries to call the top shapes equal.
+function settled(t,R){const n=played(t),ps=pairs(count(t)).length;if(!R[t]||n<Math.max(3,ps))return false;return R[t][0].s-R[t][1].s>=SURE||n>=CAP+ps-1}
+function next(){const open=[...D.singles,...unlocked().filter(k=>k in D.cand)],R=fitAll(),fresh=D.combos.find(t=>unlocked().includes(t)&&!played(t));
+  const left=TARGETS.filter(t=>!settled(t,R));$("bar").value=TARGETS.length-left.length;$("prog").textContent=left.length?`${TARGETS.length-left.length} of ${TARGETS.length} symbols settled`:"All settled. You can stop here!";
+  let t=fresh;if(!t){const last=log.slice(-5).flatMap(l=>Object.keys(l.a)),a=open.filter(t=>left.includes(t)),b=a.filter(t=>!last.includes(t)),c=b.length?b:a.length?a:open,m=Math.min(...c.map(played));t=pick(c.filter(t=>played(t)===m))}
+  // first every pairing once, then only the two current leaders
+  const n=(a,b)=>log.filter(l=>t in l.a&&(l.a[t]===a&&l.b[t]===b||l.a[t]===b&&l.b[t]===a)).length;
+  let p=pairs(count(t)).find(p=>!n(...p))||[R[t][0].i,R[t][1].i];if(Math.random()<.5)p=[p[1],p[0]];
+  const used=log.map(l=>l.w),ws=D.use[t],few=Math.min(...ws.map(w=>used.filter(u=>u===w).length));
+  cur={l:{[t]:p[0]},r:{[t]:p[1]},w:pick(ws.filter(w=>used.filter(u=>u===w).length===few)),s:"l"};draw(fresh)}
 function draw(fresh){const h=46;$("L").innerHTML=word(cur.w,h,cur.l);$("R").innerHTML=word(cur.w,h,cur.r);
-  $("new").className=fresh?"on":"";if(fresh)$("new").innerHTML=`<svg height=52 viewBox="0 0 333 900" fill-rule=evenodd><path d="${D.cand[fresh][0]}"/></svg><div><b>New symbol: ${fresh}</b><br>From now on "${fresh}" is one symbol, as in "${cur.w}". You are comparing versions of it now.</div>`;
+  hinted=false;$("hint").textContent="What's the word?";$("new").className=fresh?"on":"";if(fresh)$("new").innerHTML=`<svg height=52 viewBox="0 0 333 900" fill-rule=evenodd><path d="${D.cand[fresh][0]}"/></svg><div><b>New symbol: ${fresh}</b><br>From now on "${fresh}" is one symbol, as in "${cur.w}". You are comparing versions of it now.</div>`;
   const prev=log[log.length-1];$("info").textContent=`${log.length} choices`+(prev&&prev.w?`. Last word: ${prev.w}`:"");
   $("code").value=log.map(token).join(".");$("undo").disabled=!log.length;rank()}
 const enc=o=>Object.entries(o).map(([k,v])=>k+v).join(""),token=l=>enc(l.a)+(l.tie?"_":"-")+enc(l.b)+l.s;
@@ -63,9 +61,10 @@ function fitAll(){const th={},K=[];for(const l of log)for(const k in l.a)if(!(k 
   for(let z=0;z<25;z++)for(const k of K)for(let i=0;i<th[k].length;i++){let g=-th[k][i],h=1;
     const hit=[];log.forEach((l,n)=>{if(!(k in l.a))return;const x=(l.a[k]===i)-(l.b[k]===i);if(!x)return;const p=1/(1+Math.exp(-gap[n]));g+=x*(y[n]-p);h+=p*(1-p);hit.push([n,x])});
     const d=Math.max(-1,Math.min(1,g/h));th[k][i]+=d;for(const [n,x] of hit)gap[n]+=x*d}
-  const out={};for(const k of K)out[k]=th[k].map((v,i)=>({i,war:100*(1/(1+Math.exp(th[k][0]-v))-.5),n:log.filter(l=>k in l.a&&(l.a[k]===i||l.b[k]===i)).length})).sort((a,b)=>b.war-a.war);return out}
-function rank(){const R=fitAll(),ts=[...STY,...D.singles,...D.combos].filter(t=>t in R);if(!ts.length){$("rank").textContent="None yet.";return}
-  $("rank").innerHTML=ts.map(t=>`<div class=r><b>${t}</b>${R[t].map(r=>`<span>${t in D.names?D.names[t][r.i]:`<svg height=30 viewBox="0 0 333 900" fill-rule=evenodd><path d="${D.cand[t][r.i]}"/></svg>`} ${r.war>0?"+":""}${r.war.toFixed(0)}<small>(${r.n})</small></span>`).join("")}</div>`).join("")}
+  const out={};for(const k of K)out[k]=th[k].map((v,i)=>({i,s:v,war:100*(1/(1+Math.exp(th[k][0]-v))-.5),n:log.filter(l=>k in l.a&&(l.a[k]===i||l.b[k]===i)).length})).sort((a,b)=>b.war-a.war);return out}
+function rank(){const R=fitAll(),ts=TARGETS.filter(t=>t in R);if(!ts.length){$("rank").textContent="None yet.";return}
+  $("rank").innerHTML=ts.map(t=>`<div class=r><b>${t}</b>${R[t].map(r=>`<span>${`<svg height=30 viewBox="0 0 333 900" fill-rule=evenodd><path d="${D.cand[t][r.i]}"/></svg>`} ${r.war>0?"+":""}${r.war.toFixed(0)}<small>(${r.n})</small></span>`).join("")}</div>`).join("")}
+$("bar").max=TARGETS.length;
 let db=null,waiting=0,failed="",ready=false;
 function status(){$("save").className=failed||(ready&&!db)?"bad":"";
   $("save").textContent=failed?`Not saved: ${failed}. Copy the results code below into the chat.`:!db?"Saving is not available here. Copy the results code below into the chat when you stop.":waiting?"Saving…":"All picks saved. Stop whenever you like."}
@@ -74,19 +73,22 @@ function send(op){if(!db)return;waiting++;status();op().catch(e=>{failed=e.code|
 function choose(k){if(!ready)return;const {l,r,w,s}=cur,x=k==="r"?{a:r,b:l,w,s}:{a:l,b:r,tie:k==="t"||k==="b",w,s};
   // looks: which lineup looks better, "a" = first in the pick code, "b" = second
   const d={pick:token(x),word:w,at:Date.now()},n=$("note").value.trim();if(looks)d.looks=(looks==="l")===(x.a===l)?"a":"b";if(n)d.note=n;if(k==="b")d.bothBad=true;
+  if(hinted)d.hint=true;for(const c of ["wrong","busy"]){if($(c).getAttribute("aria-pressed")==="true")d[c]=true;$(c).setAttribute("aria-pressed",false)}
   setLooks("");$("note").value="";
-  x.id=Date.now()+"-"+Math.random().toString(36).slice(2,8);log.push(x);send(()=>db.doc("picks/"+x.id).set(d));next()}
+  x.id=Date.now()+"-"+Math.random().toString(36).slice(2,8);log.push(x);send(()=>db.doc("round2/"+x.id).set(d));next()}
 let looks="";const setLooks=v=>{looks=v;$("LL").setAttribute("aria-pressed",v==="l");$("RL").setAttribute("aria-pressed",v==="r")};
 $("LL").onclick=()=>setLooks(looks==="l"?"":"l");$("RL").onclick=()=>setLooks(looks==="r"?"":"r");$("bad").onclick=()=>choose("b");
+for(const c of ["wrong","busy"])$(c).onclick=()=>$(c).setAttribute("aria-pressed",$(c).getAttribute("aria-pressed")!=="true");
+$("hint").onclick=()=>{hinted=true;$("hint").textContent=cur.w};
 $("L").onclick=()=>choose("l");$("R").onclick=()=>choose("r");$("tie").onclick=()=>choose("t");
-$("undo").onclick=()=>{const x=log.pop();send(()=>db.doc("picks/"+x.id).delete());next()};
+$("undo").onclick=()=>{const x=log.pop();send(()=>db.doc("round2/"+x.id).delete());next()};
 document.onkeydown=e=>{if(["code","note"].includes(e.target.id)||e.repeat)return;const k={ArrowLeft:"l",ArrowRight:"r",ArrowDown:"t"}[e.key];if(k){e.preventDefault();choose(k)}};
 const dec=x=>{const o={};for(const [,k,v] of x.matchAll(/([A-Z]+|[a-z]+)(\d)/g)){if(!(k in D.use)||+v>=count(k))throw Error("bad pick: "+x);o[k]=+v}return o};
 const parse=x=>{const m=x.match(/^((?:[A-Za-z]+\d)+)([-_])((?:[A-Za-z]+\d)+)([sl])$/);if(!m)throw Error("bad pick: "+x);return{a:dec(m[1]),b:dec(m[3]),tie:m[2]==="_",s:m[4]}};
 async function start(){
   const late=new Promise(r=>setTimeout(()=>r("late"),10000));
   if(self.claude?.use){const got=await Promise.race([claude.use("db"),late]);if(got&&got!=="late"){db=got;
-    const snap=await Promise.race([db.collection("picks").limit(1000).get(),late]);
+    const snap=await Promise.race([db.collection("round2").limit(1000).get(),late]);
     if(snap==="late")failed="earlier picks did not load";else log=snap.docs.map(d=>({...parse(d.data().pick),w:d.data().word,id:d.id}))}}
   ready=true;for(const b of ["L","R","tie","bad"])$(b).disabled=false;status();next()}
 next();start().catch(e=>{failed=e.code||String(e);ready=true;for(const b of ["L","R","tie","bad"])$(b).disabled=false;status();next()});

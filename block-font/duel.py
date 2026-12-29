@@ -4,16 +4,18 @@ from wordfreq import top_n_list
 import build as B
 T, F = B.TRAINER, B.FULL
 # candidate shapes; index 0 is the current Trainer shape
-CAND = {k: [T[k]] + ([F[k]] if F[k] != T[k] else []) for k in T}
-EXTRA = dict(a=["00088880 0484"], d=["0008868200"], f=["884840 1575"], h=["0800 8880 0484"], j=["888000"],
-  l=["383080"], m=["0008448880"], n=["00088088"], r=["0800 056887"], s=["88088000"], t=["383080 0686", "4840 0686"],
-  w=["0820466088"], y=["080484 888000"], z=["08880080 2464"],
-  th=["0800 06868202"], sh=["0880 .66", "88484000"], ch=["080484 8880", "88080080 .54"], ng=["0008888040"],
-  ck=["0800 2820 882480"], ee=["0888 0484 0080"], ai=["002850 8880"])
+CAND = {k: [T[k]] for k in T}
+# Round 2. Settled in round 1 and no longer competing: b g k m p r th sh ai, narrow width, regular weight, soft corners.
+EXTRA = dict(a=["004880", "00088880 0484", "088880000484"], d=["0008868200"], e=["048488080080"], f=["884840 1575"],
+  h=["0800 8880 0484"], j=["88800003"], l=["383080"], n=["00088088"], s=["8808048000", "880804848000"], t=["383080 0686"],
+  w=["0820466088"], y=["080484 888000"], z=["08880080 2464"], ch=["88080080 .54"], ee=["0282 0686"],
+  ng=["00088088 .62", "00088880 4480"], ck=["0800 880480 .74", "0800 880480 0888"],
+  oo=["0800808808 0484", "0888008008"], ea=["88080080 0474 .66"], ou=["08008088 .44"], ow=["0820466088 0888", "88800488"],
+  ay=["084488 4440 2262"], oi=["00088400"], oa=["0800808808 0383"], au=["08008088 0484"])
 seen = {}
 for k in CAND:
     CAND[k] += EXTRA.get(k, [])
-    for spec in CAND[k] + ([F[k]] if k in F else []):
+    for spec in CAND[k]:
         assert B.lines(spec) in B.LINES, (k, spec, B.lines(spec))
         assert seen.setdefault(B.norm(spec), k) == k, f"{k} candidate {spec} is also {seen[B.norm(spec)]}"
 
@@ -51,12 +53,13 @@ for k in targets:
 for s in ("WIDTH", "WEIGHT", "CORNERS"): use[s] = [w for w in words if len(w) > 4][:60]
 freq = {k: sum(1 for w, t in list(words.items())[:1500] if [k, "n"] in t) for k in targets}
 singles = sorted((k for k in targets if len(k) == 1), key=lambda k: -freq[k])
-combos = [k for k in ["th", "sh", "ch", "ee", "ng", "ck", "ai"] if k in targets]
-assert set(combos) == {k for k in targets if len(k) == 2}
+known = ["th", "sh", "ch", "ee", "ng", "ck", "ai"]   # already introduced in round 1
+combos = ["oo", "ea", "ou", "ow", "ay", "oi", "oa", "au"]
+assert set(known + combos) >= {k for k in targets if len(k) == 2}
 for w in ("garden", "street", "window"): use["WEIGHT"].append(w) if w not in use["WEIGHT"] else None   # used by renders.js
 data = dict(cand={k: [path(s) for s in CAND[k]] for k in targets}, spec={k: CAND[k] for k in targets}, glyphs=glyphs, styled=styled,
   names={k: [n for n, _ in v] for k, v in STYLES.items()}, use=use, tok={w: words[w] for k in use for w in use[k]},
-  singles=singles, combos=combos)
+  singles=singles, combos=combos, known=known)
 html = open("duel_template.html").read(); assert html.count("__DATA__") == 1
 open("letter-duel.html", "w").write(html.replace("__DATA__", json.dumps(data, separators=(",", ":"))))
 print(len(targets), "symbols,", sum(map(len, CAND.values())), "shapes;", "pairs:", sum(len(CAND[k]) * (len(CAND[k]) - 1) // 2 for k in targets))
