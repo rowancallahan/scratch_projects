@@ -1,68 +1,66 @@
-"""Builds letter-duel.html: same word twice, one symbol (or one style setting) different."""
+"""Round 3 of the letter duel: requested redraws, new combined symbols, and whole-word symbols. Writes letter-duel.html."""
 import json, uharfbuzz as hb
 from wordfreq import top_n_list
 import build as B
-T, F = B.TRAINER, B.FULL
-# candidate shapes; index 0 is the current Trainer shape
-CAND = {k: [T[k]] for k in T}
-# Round 2. Settled in round 1 and no longer competing: b g k m p r th sh ai, narrow width, regular weight, soft corners.
-EXTRA = dict(a=["004880", "00088880 0484", "088880000484"], d=["0008868200"], e=["048488080080"], f=["884840 1575"],
-  h=["0800 8880 0484"], j=["88800003"], l=["383080"], n=["00088088"], s=["8808048000", "880804848000"], t=["383080 0686"],
-  w=["0820466088"], y=["080484 888000"], z=["08880080 2464"], ch=["88080080 .54"], ee=["0282 0686"],
-  ng=["00088088 .62", "00088880 4480"], ck=["0800 880480 .74", "0800 880480 0888"],
-  oo=["0800808808 0484", "0888008008"], ea=["88080080 0474 .66"], ou=["08008088 .44"], ow=["0820466088 0888", "88800488"],
-  ay=["084488 4440 2262"], oi=["00088400"], oa=["0800808808 0383"], au=["08008088 0484"])
-# lost in round 1: shown in the "all options" panel for reference only
-OLD = dict(d=["0888 4840 0080"], e=["880480 0484"], f=["0800 0484"], s=["88088000"], t=["4840 0686"], z=["088000"],
-  ch=["080484 8880"], ng=["0008888040"], ck=["0800 2820 882480"])
-seen = {}
-for k in CAND:
-    CAND[k] += EXTRA.get(k, [])
-    for spec in CAND[k]:
-        assert B.lines(spec) in B.LINES, (k, spec, B.lines(spec))
+T = B.SHAPES
+# In the order they are introduced. THIN shapes need a finer line to fit; they and the word signs may exceed the line limit.
+CAND = {
+  "the": ["0800 4840 0484 4888 4080", "0888 4840 4484 4080"],
+  "ng": ["00088088 .62", "00088088 8040", "0008888040 .44"],
+  "er": ["88080080 404484", "8885 88080080 0444"],
+  "and": ["8016386602204083", "88080080 0474 4840"],
+  "oo": ["0800303808 5850808858", "0800808808 2622626626"],
+  "wh": ["08008085 4540", "0800 058580 4540"],
+  "ing": ["0004848040 .46", "00088880 4340 .46"],
+  "ay": ["080454 8820", "0800 0464 8830", "080484 8880 4440"],
+  "but": ["0888 0800808505", "0800808505 .42"],
+  "or": ["8808004048", "0800606808 6588"],
+  "ea": ["003858 3058 5880 0333 0030", "0038 305880 1363 2656 0030", "003888 383080 1484"],
+  "ght": ["0888 4840 04008084", "0888 484000 .73"],
+  "oa": ["0800606808 0464 6080", "0800606808 0363 6080"],
+  "tion": ["0888 00058580 4548", "0888 00058580 .42"],
+  "ll": ["0800 4840 4080", "080080 3834"]}
+THIN = {("oo", 0): 36, ("oo", 1): 36, ("ea", 0): 36, ("ea", 1): 36, ("oa", 0): 50, ("oa", 1): 50}
+REDRAW = {"ng", "oo", "ay", "ea", "oa"}
+PHRASES = {"the": ["in the house", "the dog", "at the door", "over the hill", "the sun", "on the bus", "for the king", "to the park"],
+  "and": ["cats and dogs", "up and down", "salt and lime", "red and blue", "you and me", "black and tan", "his and hers", "sun and rain"],
+  "but": ["old but good", "small but fast", "but not me", "last but one", "but why", "slow but sure", "all but two", "but then"]}
+seen = {B.norm(v): k for k, v in T.items() if k not in CAND}
+for k, specs in CAND.items():
+    for i, spec in enumerate(specs):
+        assert (k, i) in THIN or k in PHRASES or B.lines(spec) in B.LINES, (k, spec, B.lines(spec))
         assert seen.setdefault(B.norm(spec), k) == k, f"{k} candidate {spec} is also {seen[B.norm(spec)]}"
 
-def path(spec, w=333, weight=1, corner=85):
-    g = B.strokes(spec, (30, B.BOT, w - 30, B.TOP), B.STROKE * weight, corner)
-    d = ""
+def path(spec, stroke=B.STROKE):
+    g, d = B.strokes(spec, B.CELL, stroke, B.CORNER), ""
     for p in getattr(g, "geoms", [g]):
         for ring in [p.exterior, *p.interiors]:
             d += "M" + "L".join(f"{x:.0f} {790 - y:.0f}" for x, y in ring.coords[:-1]) + "Z"
     return d
-STYLES = {"WIDTH": [("narrow", dict(w=333)), ("medium", dict(w=420)), ("wide", dict(w=510))],
-  "WEIGHT": [("regular", {}), ("light", dict(weight=.7)), ("bold", dict(weight=1.3))],
-  "CORNERS": [("soft", dict(corner=85)), ("square", dict(corner=0)), ("round", dict(corner=170))]}
-base = {k: path(v) for k, v in T.items()}
-sil = {k: path(T[k]) for k in T if len(k) == 1}
-soft = {k: path(T[k] + B.SOFT[T[k]]) for k in "cg"}
-glyphs = {"n": base, "s": sil, "f": soft}
-styled = {t: [{"w": o.get("w", 333), "n": {k: path(v, **o) for k, v in T.items()},
-               "s": {k: path(T[k], **o) for k in sil}, "f": {k: path(T[k] + B.SOFT[T[k]], **o) for k in "cg"}} for _, o in opts]
-          for t, opts in STYLES.items()}
-font = hb.Font(hb.Face(hb.Blob.from_file_path("BlockTrainer.ttf")))
-def tokens(w):
-    b = hb.Buffer(); b.add_str(w); b.guess_segment_properties(); hb.shape(font, b); out = []
+glyphs = {"n": {k: path(v, B.THIN.get(k, B.STROKE)) for k, v in T.items()}, "f": {k: path(T[k] + B.SOFT[T[k]]) for k in "cg"}}
+font = hb.Font(hb.Face(hb.Blob.from_file_path("BlockPractice.ttf")))
+def tokens(text, target):
+    """Symbols the font draws for text, with the target's letters merged into one symbol."""
+    b = hb.Buffer(); b.add_str(text); b.guess_segment_properties(); hb.shape(font, b); out = []
     for g in b.glyph_infos:
-        n, _, v = font.glyph_to_string(g.codepoint)[2:].partition(".")
-        out.append([n, {"": "n", "sil": "s", "soft": "f"}[v]])
+        name = font.glyph_to_string(g.codepoint)
+        if name == "space": out.append(["_", "n"]); continue
+        n, _, v = name[2:].partition("."); out.append([n, "f" if v == "soft" else "n"])
+    k = 0
+    while k < len(out):
+        for m in range(1, 5):
+            whole = target not in PHRASES or ((k == 0 or out[k-1][0] == "_") and (k + m >= len(out) or out[k+m][0] == "_"))
+            if "".join(n for n, _ in out[k:k+m]) == target and whole: out[k:k+m] = [[target, "n"]]; break
+        k += 1
     return out
-SKIP = set("fuck fucking fucked shit bitch sex sexual sexy porn dick ass rape nude hitler nazi kill killed killing dead death murder".split())
-words = {w: tokens(w) for w in top_n_list("en", 6000) if w.isascii() and w.isalpha() and 3 <= len(w) <= 8 and w not in SKIP}
-use = {}
-targets = [k for k in CAND if len(CAND[k]) > 1]
-for k in targets:
-    use[k] = [w for w, t in words.items() if [k, "n"] in t][:14]
-    assert len(use[k]) >= 4, (k, use[k])
-for s in ("WIDTH", "WEIGHT", "CORNERS"): use[s] = [w for w in words if len(w) > 4][:60]
-freq = {k: sum(1 for w, t in list(words.items())[:1500] if [k, "n"] in t) for k in targets}
-singles = sorted((k for k in targets if len(k) == 1), key=lambda k: -freq[k])
-known = ["th", "sh", "ch", "ee", "ng", "ck", "ai"]   # already introduced in round 1
-combos = ["oo", "ea", "ou", "ow", "ay", "oi", "oa", "au"]
-assert set(known + combos) >= {k for k in targets if len(k) == 2}
-for w in ("garden", "street", "window"): use["WEIGHT"].append(w) if w not in use["WEIGHT"] else None   # used by renders.js
-data = dict(cand={k: [path(s) for s in CAND[k]] for k in targets}, spec={k: CAND[k] for k in targets}, glyphs=glyphs, styled=styled,
-  names={k: [n for n, _ in v] for k, v in STYLES.items()}, use=use, tok={w: words[w] for k in use for w in use[k]},
-  singles=singles, combos=combos, known=known, old={k: [path(s) for s in v] for k, v in OLD.items()})
+SKIP = set("fuck fucking fucked shit bitch sex sexual sexy porn dick ass rape nude hitler nazi kill killed killing killer dead death murder".split())
+words = [w for w in top_n_list("en", 6000) if w.isascii() and w.isalpha() and 3 <= len(w) <= 8 and w not in SKIP]
+tok = {}
+for k in CAND:
+    tok[k] = {w: t for w in PHRASES.get(k, words) if [k, "n"] in (t := tokens(w, k))}
+    tok[k] = dict(list(tok[k].items())[:14]); assert len(tok[k]) >= 8, (k, list(tok[k]))
+data = dict(cand={k: [path(s, THIN.get((k, i), B.STROKE)) for i, s in enumerate(v)] for k, v in CAND.items()}, spec=CAND, names={}, glyphs=glyphs,
+  tok=tok, redraw=sorted(REDRAW), signs=sorted(PHRASES))
 html = open("duel_template.html").read(); assert html.count("__DATA__") == 1
 open("letter-duel.html", "w").write(html.replace("__DATA__", json.dumps(data, separators=(",", ":"))))
-print(len(targets), "symbols,", sum(map(len, CAND.values())), "shapes;", "pairs:", sum(len(CAND[k]) * (len(CAND[k]) - 1) // 2 for k in targets))
+print(len(CAND), "symbols,", sum(map(len, CAND.values())), "shapes")

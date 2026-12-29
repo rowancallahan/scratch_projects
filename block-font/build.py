@@ -14,26 +14,24 @@ from shapely.ops import unary_union
 
 # Strokes on a 0..8 grid: digit pairs are x,y (y up). Space = pen lift, "." = dot, "#" = filled shape.
 SHARED = dict(c="88080080", h="0800 058580", i="4440 .47", l="080080", m="00088880 4840",
-  n="00088880", o="0800808808", q="8088080484", r="000888", s="88058300", t="0888 4840", u="08008088",
-  v="084088", w="08008088 4840", x="0880 0088", y="084488 4440", j="888000",
+  n="00088880", o="0800808808", q="8088080484", r="000888", s="880804848000", t="0888 4840", u="08008088",
+  v="084088", w="08008088 4840", x="0880 0088", y="080484 888000", j="88800003",
   # combined consonants, each one full-size letter hinting at both parts: th = t + h, ch = c around h, dot = h or nasal/hard ending
-  th="0800 4840 8880 0484", sh="88058300 .71", ch="88080080 4843", ph="0008888404 .62", ng="00088880 .43", ck="880480 .74",
+  th="0800 4840 8880 0484", sh="88058300 .71", ch="88080080 4843", ph="0008888404 .62", ng="00088088 8040", ck="0800 880480 .74",
   # vowel pairs, still being chosen
-  ee="0888 0484 0080", ea="00488000", ai="002850 8880", ay="004880 .42", au="004880 0888",
-  oo="0800808808 .44", oi="0800808808 4840", oa="08884008", ow="0800808808 4044", ou="4804408448")
-TRAINER = dict(SHARED, a="004880 2363", b="0800808505", d="8880000585", e="88080080 0474",
+  ee="0888 0484 0080", ea="003858 3058 5880 0333 0030", ai="002850 8880", ay="080454 8820", au="08008088 0484",
+  oo="0800303808 5850808858", oi="0800808808 4840", oa="0800606808 0464 6080", ow="0800808808 4044", ou="08008088 .44")
+SHAPES = dict(SHARED, a="00088880 0484", b="0800808505", d="8880000585", e="88080080 0474",
   f="880800 0474", g="8808008084", k="0800 880480", p="0008888404", z="08880080")
-# Full: fewer strokes that still echo the Roman letter. Base line added = voiced: t/d p/b k/g
-FULL = dict(SHARED, a="004880", e="880480 0484", f="0800 0484", p="00088604", b="00088604 0080",
-  d="0888 4840 0080", k="880480", g="88048000", z="088000")
 def lines(spec):
     """Visual complexity: straight strokes plus dots."""
     return sum(1 if st[0] == "." else len(st) // 2 - 1 for st in spec.split())
 LINES = range(2, 6)   # every symbol uses 2 to 5 lines (a closed o already takes 4)
-for t in (TRAINER, FULL):
-    for k, v in t.items(): assert lines(v) in LINES, (k, lines(v))
+# Drawn from the reader's own descriptions; they need a finer line to fit and may use more strokes.
+THIN = {"oo": 36, "ea": 36, "oa": 50}
+for k, v in SHAPES.items(): assert k in THIN or lines(v) in LINES, (k, lines(v))
 # added inside c and g when they sound like s and j
-SOFT = {TRAINER["c"]: " 3553", TRAINER["g"]: " .45", FULL["g"]: " .74"}
+SOFT = {SHAPES["c"]: " 3553", SHAPES["g"]: " .45"}
 PUNCT = {".": "#00028280", ",": "#028200", ":": "#00028280 #05078785", ";": "#028200 #05078785",
   "!": "#088843 #00018180", "-": "#04058584", "–": "#04058584", "—": "#04058584", "_": "#00018180",
   "'": "#286825", "’": "#286825", "‘": "#286865", '"': "#083805 #588855", "”": "#083805 #588855",
@@ -44,11 +42,11 @@ DIGITS = {"0": "200206286886826020 2266", "1": "264840 2060", "2": "062868868500
   "8": "280605246485866828 240302206082836424", "9": "0220608286682806042384",
   "?": "06286886854443 .41", "(": "68262260", ")": "28666220", "/": "0088"}
 COMBOS = [k for k in SHARED if len(k) == 2]
-assert set(TRAINER) == set(FULL) and len(TRAINER) == 26 + len(COMBOS)
-assert len(FULL) + 2 <= 50, "symbol budget"
+assert len(SHAPES) == 26 + len(COMBOS)
+assert len(SHAPES) + 2 <= 50, "symbol budget"
 norm = lambda spec: frozenset(min(st, "".join(re.findall("..", st)[::-1])) if st[0] != "." else st for st in spec.split())
 seen = {}
-for table in (TRAINER, FULL, DIGITS):
+for table in (SHAPES, DIGITS):
     for letter, spec in table.items():
         assert seen.setdefault(norm(spec), letter) == letter, f"{letter} reuses the shape of {seen[norm(spec)]}"
 
@@ -95,8 +93,8 @@ def strokes(spec, rect, s, corner=0):
     assert not g.is_empty and g.is_valid, spec
     return g
 
-def draw(spec, rect, cap=False, italic=False):
-    g = strokes(spec, rect, STROKE, CORNER)
+def draw(spec, rect, cap=False, italic=False, stroke=None):
+    g = strokes(spec, rect, stroke or STROKE, CORNER)
     if cap: g = g.union(box(SIDE, -190, W - SIDE, -148))
     if italic: g = g.union(box(0, 828, W, 870))
     return g
@@ -111,7 +109,7 @@ def to_glyph(geom):
     return pen.glyph()
 
 def features():
-    names = [*FULL]
+    names = [*SHAPES]
     def G(*bases, plain=False):
         """Glyph class: both cases of the given letters, plus silent/soft forms unless plain."""
         out = []
@@ -172,7 +170,7 @@ def features():
     f.append("feature ccmp { " + " ".join(f"lookup {n};" for n in order) + " } ccmp;")
     return "\n".join(f)
 
-def build(name, table, inter_path, out, italic=False):
+def build(name, table, inter_path, out, italic=False, combos=True):
     style = "Italic" if italic else "Regular"
     glyphs, metrics, cmap = {}, {}, {}
     def add(n, g):
@@ -182,7 +180,7 @@ def build(name, table, inter_path, out, italic=False):
     for b, spec in table.items():
         for up in (False, True):
             n = "u_" + b.upper() if up else "l_" + b
-            add(n, to_glyph(draw(spec, CELL, up, italic)))
+            add(n, to_glyph(draw(spec, CELL, up, italic, THIN.get(b))))
             if len(b) == 1:   # .sil marks silent letters for later use; drawn the same for now
                 cmap[ord(b.upper() if up else b)] = n
                 add(n + ".sil", to_glyph(draw(spec, CELL, up, italic)))
@@ -213,22 +211,23 @@ def build(name, table, inter_path, out, italic=False):
     glyf = fb.font["glyf"]
     fb.setupHorizontalMetrics({n: (a, getattr(glyf[n], "xMin", 0)) for n, a in metrics.items()})
     fb.setupHorizontalHeader(ascent=890, descent=-210)
-    fb.setupNameTable(dict(familyName=name, styleName=style, uniqueFontIdentifier=f"{name}-{style}-0.6",
-        fullName=f"{name} {style}", psName=name.replace(" ", "") + "-" + style, version="Version 0.6",
+    fb.setupNameTable(dict(familyName=name, styleName=style, uniqueFontIdentifier=f"{name}-{style}-0.7",
+        fullName=f"{name} {style}", psName=name.replace(" ", "") + "-" + style, version="Version 0.7",
         licenseDescription="SIL Open Font License 1.1. Some symbols derived from Inter, (c) The Inter Project Authors."))
     fb.setupOS2(sTypoAscender=890, sTypoDescender=-210, sTypoLineGap=0, usWinAscent=890, usWinDescent=210,
                 sxHeight=TOP, sCapHeight=TOP, achVendID="NONE", fsSelection=0x01 if italic else 0x40)
     os2 = fb.font["OS/2"]; os2.panose.bFamilyType, os2.panose.bProportion = 2, 9
     fb.font["head"].macStyle = 2 if italic else 0
     fb.setupPost(isFixedPitch=1)
-    addOpenTypeFeaturesFromString(fb.font, features())
+    if combos: addOpenTypeFeaturesFromString(fb.font, features())
     os2.recalcUnicodeRanges(fb.font); os2.recalcCodePageRanges(fb.font)
     assert os2.ulCodePageRange1 & 1, "must register as Latin 1 (English)"
     fb.save(out); print(out, len(glyphs), "glyphs")
 
 if __name__ == "__main__":
     jobs = []
-    for name, table in (("Block Trainer", TRAINER), ("Block Full", FULL)):
+    # Block Code: one character = one cell, no combined symbols, for terminals and Vim
+    for name, table in (("Block Practice", SHAPES), ("Block Code", SHAPES)):
         for it in (False, True):
-            jobs.append((name, table, sys.argv[1], name.replace(" ", "") + ("-Italic" if it else "") + ".ttf", it))
+            jobs.append((name, table, sys.argv[1], name.replace(" ", "") + ("-Italic" if it else "") + ".ttf", it, name != "Block Code"))
     with Pool(4) as pool: pool.starmap(build, jobs)
