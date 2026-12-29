@@ -1,0 +1,231 @@
+"""Block alphabet: one sound per third-of-a-square cell, max 50 symbols. Usage: python3 build.py Inter-Regular.otf"""
+import re, sys
+from multiprocessing import Pool
+from fontTools.fontBuilder import FontBuilder
+from fontTools.ttLib import TTFont
+from fontTools.pens.ttGlyphPen import TTGlyphPen
+from fontTools.pens.boundsPen import BoundsPen
+from fontTools.pens.cu2quPen import Cu2QuPen
+from fontTools.pens.transformPen import TransformPen
+from fontTools.feaLib.builder import addOpenTypeFeaturesFromString
+from shapely.geometry import LineString, Polygon, box
+from shapely.geometry.polygon import orient
+from shapely.ops import unary_union
+
+# Strokes on a 0..8 grid: digit pairs are x,y (y up). Space = pen lift, "." = dot, "#" = filled shape.
+SHARED = dict(c="88080080", h="0800 058580", i="4840", j="888000", l="080080", m="00088880 4840",
+  n="00088880", o="0800808808", q="0800808808 4471", r="000888", t="0888 4840", u="08008088",
+  v="084088", w="08008088 4840", x="0880 0088", y="084488 4440",
+  # combined consonants: dot = changed sound; th = t and h overlaid
+  th="0800 4840 8880 0484", sh="0880 .66", ch="88080080 .54", ph="00088604 .72", ng="00088880 .43", ck="880480 .74",
+  # vowel pairs: the second vowel is drawn inside or on the first
+  ee="0282 0686", ea="00488000", ai="004880 4840", ay="004880 .42", au="004880 0888",
+  oo="0800808808 2622626626", oi="0800808808 4840", oa="0800808808 114771", ow="0800808808 174177", ou="0800808808 .44")
+TRAINER = dict(SHARED, a="004880 2363", b="0800808505", d="8880000585", e="88080080 0474",
+  f="880800 0474", g="880800808444", k="0800 880480", p="0008888404", s="880804848000", z="08880080")
+# Full: fewest strokes that still echo the Roman letter. Base line added = voiced: t/d p/b k/g s/z
+FULL = dict(SHARED, a="004880", e="0484", f="0800 0484", p="00088604", b="00088604 0080",
+  d="0888 4840 0080", k="880480", g="88048000", s="0880", z="088000")
+# added inside c and g when they sound like s and j
+SOFT = {TRAINER["c"]: " 3553", TRAINER["g"]: " .46", FULL["g"]: " .74"}
+PUNCT = {".": "#00028280", ",": "#028200", ":": "#00028280 #05078785", ";": "#028200 #05078785",
+  "!": "#088843 #00018180", "-": "#04058584", "–": "#04058584", "—": "#04058584", "_": "#00018180",
+  "'": "#286825", "’": "#286825", "‘": "#286865", '"': "#083805 #588855", "”": "#083805 #588855",
+  "“": "#083835 #588885", "•": "#03058583", "…": "#00012120 #30315150 #60618180"}
+# Digits have cut corners so 0/o, 1/i, 2/z and 5/s stay distinct from the square letters.
+DIGITS = {"0": "200206286886826020 2266", "1": "264840 2060", "2": "06286886850080", "3": "0628688685648382602002",
+  "4": "60680383", "5": "880805658482602002", "6": "8668280602206082846504", "7": "088820",
+  "8": "280605246485866828 240302206082836424", "9": "0220608286682806042384",
+  "?": "06286886854443 .41", "(": "68262260", ")": "28666220", "/": "0088"}
+COMBOS = [k for k in SHARED if len(k) == 2]
+assert set(TRAINER) == set(FULL) and len(TRAINER) == 26 + len(COMBOS)
+assert len(FULL) + 2 <= 50, "symbol budget"
+norm = lambda spec: frozenset(min(st, "".join(re.findall("..", st)[::-1])) if st[0] != "." else st for st in spec.split())
+seen = {}
+for table in (TRAINER, FULL, DIGITS):
+    for letter, spec in table.items():
+        assert seen.setdefault(norm(spec), letter) == letter, f"{letter} reuses the shape of {seen[norm(spec)]}"
+
+VOWELS = [*"aeiouy", "ee", "ea", "ai", "ay", "au", "oo", "oi", "oa", "ow", "ou"]
+W, SIDE, BOT, TOP = 333, 30, -110, 790   # a third of a square wide, so three letters fill one square
+CELL = (SIDE, BOT, W - SIDE, TOP)
+SMALL = (65, BOT, W - 65, 290)
+CORNER = 85   # corner radius; 0 = square
+INK = .38   # target black share, so every square looks about equally dense
+
+def fillet(pts, radius):
+    """Round the right-angle corners of a polyline; diagonal joints stay sharp."""
+    closed = pts[0] == pts[-1]
+    ring = pts[:-1] if closed else pts
+    out = []
+    for k, p in enumerate(ring):
+        if not closed and k in (0, len(ring) - 1): out.append(p); continue
+        a, b = ring[k - 1], ring[(k + 1) % len(ring)]
+        u, v = (a[0] - p[0], a[1] - p[1]), (b[0] - p[0], b[1] - p[1])
+        lu, lv = (u[0]**2 + u[1]**2) ** .5, (v[0]**2 + v[1]**2) ** .5
+        if abs(u[0] * v[0] + u[1] * v[1]) > 1e-6 * lu * lv: out.append(p); continue
+        q = min(radius, lu / 2, lv / 2)
+        s, e = (p[0] + u[0] / lu * q, p[1] + u[1] / lu * q), (p[0] + v[0] / lv * q, p[1] + v[1] / lv * q)
+        out += [tuple((1-t)**2 * s[i] + 2*t*(1-t) * p[i] + t*t * e[i] for i in (0, 1)) for t in [j / 7 for j in range(8)]]
+    return out + [out[0]] if closed else out
+
+def strokes(spec, rect, s, corner=0):
+    x0, y0, x1, y1 = rect
+    h = s / 2
+    fx = lambda c, p=h: x0 + p + int(c) / 8 * (x1 - x0 - 2 * p)
+    fy = lambda c, p=h: y0 + p + int(c) / 8 * (y1 - y0 - 2 * p)
+    parts = []
+    for st in spec.split():
+        if st[0] == "#":
+            parts.append(Polygon([(fx(st[k], 0), fy(st[k + 1], 0)) for k in range(1, len(st), 2)])); continue
+        if st[0] == ".":
+            cx, cy, d = fx(st[1]), fy(st[2]), s * .8
+            parts.append(box(cx - d, cy - d, cx + d, cy + d)); continue
+        assert len(st) % 2 == 0 and len(st) >= 4, st
+        pts = [(fx(st[k]), fy(st[k + 1])) for k in range(0, len(st), 2)]
+        if corner: pts = fillet(pts, corner)
+        shape = Polygon(pts).exterior if pts[0] == pts[-1] else LineString(pts)
+        parts.append(shape.buffer(h, cap_style="square", join_style="mitre", mitre_limit=1.6))
+    g = unary_union(parts).intersection(box(*rect))
+    assert not g.is_empty and g.is_valid, spec
+    return g
+
+def draw(spec, rect, cap=False, italic=False):
+    area = (rect[2] - rect[0]) * (rect[3] - rect[1])
+    widths = range(42, 73, 3) if rect == CELL else range(36, 49, 3)
+    g = min((strokes(spec, rect, s, CORNER if rect == CELL else CORNER * .4) for s in widths), key=lambda g: abs(g.area / area - INK))
+    if cap: g = g.union(box(SIDE, -190, W - SIDE, -148))
+    if italic: g = g.union(box(0, 828, W, 870))
+    return g
+
+def to_glyph(geom):
+    pen = TTGlyphPen(None)
+    for p in getattr(geom, "geoms", [geom]):
+        p = orient(p, -1)
+        for ring in [p.exterior, *p.interiors]:
+            pts = [(round(x), round(y)) for x, y in ring.coords[:-1]]
+            pen.moveTo(pts[0]); [pen.lineTo(q) for q in pts[1:]]; pen.closePath()
+    return pen.glyph()
+
+def features():
+    names = [*FULL]
+    def G(*bases, plain=False):
+        """Glyph class: both cases of the given letters, plus silent/soft forms unless plain."""
+        out = []
+        for b in bases:
+            for n in ("l_" + b, "u_" + b.upper()):
+                out.append(n)
+                if not plain and len(b) == 1: out.append(n + ".sil")
+                if not plain and b in "cg": out.append(n + ".soft")
+        return "[" + " ".join(out) + "]"
+    single = [n for n in names if len(n) == 1]
+    ANY, V, C = G(*names), G(*VOWELS), G(*[n for n in names if n not in VOWELS])
+    P = lambda *b: G(*b, plain=True)
+    f = ["languagesystem DFLT dflt; languagesystem latn dflt;"]
+    sil = lambda bs: "[" + " ".join(x + ".sil" for x in P(*bs).strip("[]").split()) + "]"
+    soft = lambda bs: "[" + " ".join(x + ".soft" for x in P(*bs).strip("[]").split()) + "]"
+    f.append(f"lookup SIL {{ sub {P(*single)} by {sil(single)}; }} SIL;")
+    f.append(f"lookup SOFT {{ sub {P('c','g')} by {soft('cg')}; }} SOFT;")
+    lig = lambda d: (f"sub l_{d[0]} l_{d[1]} by l_{d}; sub u_{d[0].upper()} [l_{d[1]} u_{d[1].upper()}] by u_{d.upper()};")
+    cons = [d for d in COMBOS if d not in VOWELS]
+    vow = [d for d in COMBOS if d in VOWELS]
+    f.append("lookup CLIG { " + " ".join(map(lig, cons)) + " } CLIG;")
+    f.append("lookup VPAIR { " + " ".join(map(lig, vow)) + " } VPAIR;")
+    f.append(f"lookup VLIG {{ ignore sub {P('o')}' {P('i')}' {G('ng')};"   # doing, going
+             + " ".join(f"sub {P(d[0])}' lookup VPAIR {P(d[1])}';" for d in vow) + " } VLIG;")
+    f.append("lookup UNNG { sub l_ng by l_n l_g; sub u_NG by u_N u_G; } UNNG;")
+    order = ["CLIG", "VLIG"]
+    def rule(target, action, back="", fwd="", start=False, end=False, unless=()):
+        n = f"R{len(order)}"; order.append(n)
+        t = f"{target}'"
+        body = [f"ignore sub {u};" for u in unless]
+        if start: body.append(f"ignore sub {ANY} {t} {fwd};")
+        if end: body.append(f"ignore sub {back} {t} {fwd} {ANY};")
+        body.append(f"sub {back} {t} lookup {action} {fwd};")
+        f.append(f"lookup {n} {{ " + " ".join(body) + f" }} {n};")
+    e, es, ed = P("e"), P("s"), P("d")
+    for tail in (e, f"{e} {es}", f"{e} {ed}"):
+        rule(P("ng"), "UNNG", fwd=tail, end=True)                # change, changes
+    rule(P("c"), "SOFT", fwd=G("e", "i", "y", "ee", "ea"))       # city, face
+    for tail in (e, f"{e} {es}", f"{e} {ed}"):
+        rule(P("g"), "SOFT", back=ANY, fwd=tail, end=True)       # page
+    hiss = G("s", "c", "z", "x", "g", "ch", "sh")
+    real = [G(*[v for v in VOWELS if v != "y"]), f"{ANY} {G('y')}"]   # word-initial y (yes) is a consonant
+    for k, v in [(k, v) for k in range(4) for v in real]:        # silent final e, es, ed
+        back = " ".join([v] + [C] * k)
+        rule(e, "SIL", back=back, end=True)
+        rule(e, "SIL", back=back, fwd=es, end=True, unless=[f"{hiss} {e}' {es}"])
+        rule(e, "SIL", back=back, fwd=ed, end=True, unless=[f"{G('t', 'd')} {e}' {ed}"])
+    rule(P("k"), "SIL", fwd=G("n"), start=True)                  # know
+    rule(P("w"), "SIL", fwd=G("r"), start=True)                  # write
+    rule(P("w"), "SIL", fwd=f"{G('h')} {G('o')}", start=True)    # who, whole
+    rule(P("h"), "SIL", back=G("w"), unless=[f"{'[l_w.sil u_W.sil]'} {P('h')}'"])   # what
+    rule(P("h"), "SIL", back=G("g"))                             # night, ghost
+    rule(P("g"), "SIL", back=V, fwd=G("h"))                      # night
+    rule(P("b"), "SIL", back=G("m"), end=True)                   # climb
+    rule(P("t"), "SIL", fwd=G("ch"), back=V)                     # watch
+    rule(P("l"), "SIL", back=G("ou"), fwd=G("d"))                # would
+    rule(P("l"), "SIL", back=G("a"), fwd=G("k"))                 # walk
+    f.append("feature ccmp { " + " ".join(f"lookup {n};" for n in order) + " } ccmp;")
+    return "\n".join(f)
+
+def build(name, table, inter_path, out, italic=False):
+    style = "Italic" if italic else "Regular"
+    glyphs, metrics, cmap = {}, {}, {}
+    def add(n, g):
+        assert n not in glyphs, n
+        glyphs[n], metrics[n] = g, W                             # strictly monospace
+    add(".notdef", to_glyph(box(*CELL).difference(box(80, -60, W - 80, 740))))
+    for b, spec in table.items():
+        for up in (False, True):
+            n = "u_" + b.upper() if up else "l_" + b
+            add(n, to_glyph(draw(spec, CELL, up, italic)))
+            if len(b) == 1:
+                cmap[ord(b.upper() if up else b)] = n
+                add(n + ".sil", to_glyph(draw(spec, SMALL, up, italic)))
+            if b in "cg": add(n + ".soft", to_glyph(draw(spec + SOFT[spec], CELL, up, italic)))
+    for ch, spec in PUNCT.items():
+        n = f"p{ord(ch):04X}"
+        add(n, to_glyph(strokes(spec, CELL, 0))); cmap[ord(ch)] = n
+    for ch, spec in DIGITS.items():   # digits keep cut corners, letters are curved
+        n = f"d{ord(ch):04X}"
+        add(n, to_glyph(draw(spec, CELL))); cmap[ord(ch)] = n
+    # remaining symbols come from Inter (SIL OFL), fitted to the square
+    src = TTFont(inter_path); gs, best = src.getGlyphSet(), src.getBestCmap()
+    for cp in [*range(33, 127), *map(ord, "×÷°©®™€£¥§←→↑↓≤≥≠")]:
+        if cp in cmap: continue
+        bp = BoundsPen(gs); gs[best[cp]].draw(bp); x0, y0, x1, y1 = bp.bounds
+        k = 700 / src["head"].unitsPerEm
+        if y1 - y0 > .55 * src["head"].unitsPerEm: sy = (TOP - BOT) / (y1 - y0); dy = BOT - y0 * sy
+        else: sy = k * 1.2; dy = (TOP + BOT) / 2 - (y0 + y1) / 2 * sy
+        if chr(cp) in "`^*°™": dy = TOP - y1 * sy
+        sx = min(sy, (W - 2 * SIDE) / (x1 - x0)); dx = W / 2 - (x0 + x1) / 2 * sx
+        pen = TTGlyphPen(None)
+        gs[best[cp]].draw(TransformPen(Cu2QuPen(pen, 1, reverse_direction=True), (sx, 0, 0, sy, dx, dy)))
+        add(f"uni{cp:04X}", pen.glyph()); cmap[cp] = f"uni{cp:04X}"
+    add("space", TTGlyphPen(None).glyph()); cmap[32] = cmap[0xA0] = "space"
+    assert all(c in cmap for c in range(32, 127))
+    fb = FontBuilder(1000, isTTF=True)
+    fb.setupGlyphOrder(list(glyphs)); fb.setupCharacterMap(cmap); fb.setupGlyf(glyphs)
+    glyf = fb.font["glyf"]
+    fb.setupHorizontalMetrics({n: (a, getattr(glyf[n], "xMin", 0)) for n, a in metrics.items()})
+    fb.setupHorizontalHeader(ascent=890, descent=-210)
+    fb.setupNameTable(dict(familyName=name, styleName=style, uniqueFontIdentifier=f"{name}-{style}-0.5",
+        fullName=f"{name} {style}", psName=name.replace(" ", "") + "-" + style, version="Version 0.5",
+        licenseDescription="SIL Open Font License 1.1. Some symbols derived from Inter, (c) The Inter Project Authors."))
+    fb.setupOS2(sTypoAscender=890, sTypoDescender=-210, sTypoLineGap=0, usWinAscent=890, usWinDescent=210,
+                sxHeight=TOP, sCapHeight=TOP, achVendID="NONE", fsSelection=0x01 if italic else 0x40)
+    os2 = fb.font["OS/2"]; os2.panose.bFamilyType, os2.panose.bProportion = 2, 9
+    fb.font["head"].macStyle = 2 if italic else 0
+    fb.setupPost(isFixedPitch=1)
+    addOpenTypeFeaturesFromString(fb.font, features())
+    os2.recalcUnicodeRanges(fb.font); os2.recalcCodePageRanges(fb.font)
+    assert os2.ulCodePageRange1 & 1, "must register as Latin 1 (English)"
+    fb.save(out); print(out, len(glyphs), "glyphs")
+
+if __name__ == "__main__":
+    jobs = []
+    for name, table in (("Block Trainer", TRAINER), ("Block Full", FULL)):
+        for it in (False, True):
+            jobs.append((name, table, sys.argv[1], name.replace(" ", "") + ("-Italic" if it else "") + ".ttf", it))
+    with Pool(4) as pool: pool.starmap(build, jobs)

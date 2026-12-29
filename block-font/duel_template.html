@@ -1,0 +1,67 @@
+<!DOCTYPE html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Letter duel</title><style>
+:root{color-scheme:light dark}*{box-sizing:border-box}body{font:16px/1.5 system-ui,sans-serif;max-width:860px;margin:auto;padding:16px}
+svg{fill:currentColor;display:block;max-width:100%}#pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#pair button{min-height:190px;display:flex;align-items:center;justify-content:center;padding:10px;background:none;border:2px solid #8888;border-radius:10px;color:inherit;cursor:pointer}
+#pair button:hover,#pair button:focus-visible{border-color:#d60}button{font:inherit;padding:8px 14px}
+#row{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0;align-items:center}#new{display:none;border:2px solid #d60;border-radius:10px;padding:12px 16px;margin-bottom:12px;align-items:center;gap:18px}
+#new.on{display:flex}textarea{width:100%;height:90px;font:13px monospace}.r{display:flex;align-items:center;gap:16px;border-top:1px solid #8885;padding:8px 0;flex-wrap:wrap}
+.r b{min-width:74px}.r span{display:flex;align-items:center;gap:6px}h1{font-size:22px;margin:0}</style>
+<h1>Which is easier to read?</h1><p>Both show the same word. Each version is a team of letter shapes. Click the one you read more easily, or press ← / →. Stop whenever you like.</p>
+<div id=new></div><div id=pair><button id=L aria-label="Left word"></button><button id=R aria-label="Right word"></button></div>
+<div id=row><button id=tie>Same (↓)</button><button id=undo>Undo</button><span id=info></span></div>
+<h2>Your results code</h2><p>Copy this and paste it into the chat when you are done.</p><textarea id=code readonly></textarea><button id=copy>Copy</button>
+<h2>Ratings so far (WAR)</h2><p>Extra wins per 100 matches compared with the starting shape, which is always 0. Matches played are in brackets; ignore anything under about 8.</p><div id=rank>None yet.</div>
+<script>
+const D=__DATA__,$=x=>document.getElementById(x),STY=["CORNERS","WEIGHT","STROKE","WIDTH","SILENT"],EVERY=12,FIRST=30;
+let log=[],cur=null,seenNew=0;
+const count=t=>t in D.names?D.names[t].length:D.cand[t].length;
+const unlocked=()=>D.combos.slice(0,Math.max(0,Math.min(D.combos.length,Math.floor((log.length-FIRST)/EVERY)+1)));
+// symbols not introduced yet are drawn as their two separate letters
+function word(w,h,team){const un=unlocked(),t=Object.keys(team)[0],v=team[t],S=t in D.styled?D.styled[t][v]:null,W=S?S.w:333;let x=0,out="";
+  for(const [k,f] of D.tok[w]){
+    const parts=k.length===2&&!un.includes(k)?[...k]:[k];
+    for(const p of parts){let form=f;if(t==="SILENT"&&v===1&&f==="s")form="n";
+      const d=S?S[form][p]:(p in team&&form==="n")?D.cand[p][team[p]]:D.glyphs[form][p];
+      if(!d)throw Error("no glyph "+p+form);out+=`<path transform="translate(${x} 0)" d="${d}"/>`;x+=W}}
+  // equal area for width contests, so wide does not win just by being bigger
+  const H=h*Math.sqrt(333/W);return `<svg height="${H}" width="${H*x/900}" viewBox="0 0 ${x} 900" fill-rule="evenodd">${out}</svg>`}
+const pairs=n=>{const p=[];for(let a=0;a<n;a++)for(let b=a+1;b<n;b++)p.push([a,b]);return p};
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+const played=t=>log.filter(l=>t in l.a).length;
+const symbols=w=>[...new Set(D.tok[w].filter(([k,f])=>f==="n").map(([k])=>k).filter(k=>k in D.cand&&(k.length===1||unlocked().includes(k))))];
+function next(){const s=Math.random()<.5?"s":"l",fresh=unlocked().find(t=>!played(t));
+  if(!fresh&&log.length%2){ // team match: one word, two lineups differing in 2 to 4 symbols
+    const all=[...D.singles,...unlocked()],least=[...all].sort((a,b)=>played(a)-played(b)).slice(0,6);let w,sy;
+    do{w=pick(D.use[pick(least)]);sy=symbols(w)}while(sy.length<2);
+    sy=sy.sort(()=>Math.random()-.5).slice(0,4);const l={},r={};
+    for(const k of sy){const p=pick(pairs(count(k)));[l[k],r[k]]=Math.random()<.5?p:[p[1],p[0]]}
+    cur={l,r,w,s};return draw()}
+  // solo match: only one symbol or one style differs
+  let t=fresh;if(!t){const last=log.slice(-8).flatMap(l=>Object.keys(l.a)),pool=[...D.singles,...STY,...unlocked()],solo=t=>log.filter(l=>t in l.a&&Object.keys(l.a).length===1).length;
+    const c=pool.filter(t=>!last.includes(t)),use=c.length?c:pool,f=t=>Math.floor(solo(t)/pairs(count(t)).length),m=Math.min(...use.map(f));t=pick(use.filter(t=>f(t)===m).slice(0,8))}
+  const n=(a,b)=>log.filter(l=>t in l.a&&(l.a[t]===a&&l.b[t]===b||l.a[t]===b&&l.b[t]===a)).length,ps=pairs(count(t)),mn=Math.min(...ps.map(p=>n(...p)));
+  let p=pick(ps.filter(p=>n(...p)===mn));if(Math.random()<.5)p=[p[1],p[0]];
+  cur={l:{[t]:p[0]},r:{[t]:p[1]},w:pick(D.use[t]),s};draw(fresh)}
+function draw(fresh){const h=cur.s==="s"?20:52;$("L").innerHTML=word(cur.w,h,cur.l);$("R").innerHTML=word(cur.w,h,cur.r);
+  $("new").className=fresh?"on":"";if(fresh)$("new").innerHTML=`<svg height=52 viewBox="0 0 333 900" fill-rule=evenodd><path d="${D.cand[fresh][0]}"/></svg><div><b>New symbol: ${fresh}</b><br>From now on "${fresh}" is one symbol, as in "${cur.w}". You are comparing versions of it now.</div>`;
+  const prev=log[log.length-1];$("info").textContent=`${log.length} choices`+(prev&&prev.w?`. Last word: ${prev.w}`:"");
+  const enc=o=>Object.entries(o).map(([k,v])=>k+v).join(""),code=log.map(l=>enc(l.a)+(l.tie?"_":"-")+enc(l.b)+l.s).join(".");$("code").value=code;location.hash=code;rank()}
+// One joint model: a lineup's strength is the sum of its shapes' ratings; win chance is logistic in the gap.
+// WAR = extra wins per 100 matches when this shape replaces the starting (Trainer) shape. Ridge prior keeps thin data near 0.
+function fitAll(){const th={},K=[];for(const l of log)for(const k in l.a)if(!(k in th)){th[k]=Array(count(k)).fill(0);K.push(k)}
+  const gap=log.map(()=>0),y=log.map(l=>l.tie?.5:1);
+  for(let z=0;z<25;z++)for(const k of K)for(let i=0;i<th[k].length;i++){let g=-th[k][i],h=1;
+    const hit=[];log.forEach((l,n)=>{if(!(k in l.a))return;const x=(l.a[k]===i)-(l.b[k]===i);if(!x)return;const p=1/(1+Math.exp(-gap[n]));g+=x*(y[n]-p);h+=p*(1-p);hit.push([n,x])});
+    const d=Math.max(-1,Math.min(1,g/h));th[k][i]+=d;for(const [n,x] of hit)gap[n]+=x*d}
+  const out={};for(const k of K)out[k]=th[k].map((v,i)=>({i,war:100*(1/(1+Math.exp(th[k][0]-v))-.5),n:log.filter(l=>k in l.a&&(l.a[k]===i||l.b[k]===i)).length})).sort((a,b)=>b.war-a.war);return out}
+function rank(){const R=fitAll(),ts=[...STY,...D.singles,...D.combos].filter(t=>t in R);if(!ts.length){$("rank").textContent="None yet.";return}
+  $("rank").innerHTML=ts.map(t=>`<div class=r><b>${t}</b>${R[t].map(r=>`<span>${t in D.names?D.names[t][r.i]:`<svg height=30 viewBox="0 0 333 900" fill-rule=evenodd><path d="${D.cand[t][r.i]}"/></svg>`} ${r.war>0?"+":""}${r.war.toFixed(0)}<small>(${r.n})</small></span>`).join("")}</div>`).join("")}
+function choose(k){const {l,r,w,s}=cur;log.push(k==="r"?{a:r,b:l,w,s}:{a:l,b:r,tie:k==="t",w,s});next()}
+$("L").onclick=()=>choose("l");$("R").onclick=()=>choose("r");$("tie").onclick=()=>choose("t");
+$("undo").onclick=()=>{log.pop();next()};
+$("copy").onclick=()=>{$("code").select();document.execCommand("copy")};
+document.onkeydown=e=>{if(e.target.id==="code")return;const k={ArrowLeft:"l",ArrowRight:"r",ArrowDown:"t"}[e.key];if(k){e.preventDefault();choose(k)}};
+const dec=x=>{const o={};for(const [,k,v] of x.matchAll(/([A-Z]+|[a-z]+)(\d)/g)){if(!(k in D.use)||+v>=count(k))throw Error("bad results code: "+x);o[k]=+v}return o};
+if(location.hash.length>1)log=location.hash.slice(1).split(".").map(x=>{const m=x.match(/^((?:[A-Za-z]+\d)+)([-_])((?:[A-Za-z]+\d)+)([sl])$/);if(!m)throw Error("bad results code: "+x);return{a:dec(m[1]),b:dec(m[3]),tie:m[2]==="_",s:m[4]}});
+next();
+</script></html>
