@@ -1,16 +1,24 @@
-<!DOCTYPE html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Letter duel</title><style>
-:root{color-scheme:light dark}*{box-sizing:border-box}body{font:16px/1.5 system-ui,sans-serif;max-width:860px;margin:auto;padding:16px}
-svg{fill:currentColor;display:block;max-width:100%}#pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-#pair button{min-height:190px;display:flex;align-items:center;justify-content:center;padding:10px;background:none;border:2px solid #8888;border-radius:10px;color:inherit;cursor:pointer}
-#pair button:hover,#pair button:focus-visible{border-color:#d60}button{font:inherit;padding:8px 14px}
-#row{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0;align-items:center}#new{display:none;border:2px solid #d60;border-radius:10px;padding:12px 16px;margin-bottom:12px;align-items:center;gap:18px}
-#new.on{display:flex}textarea{width:100%;height:90px;font:13px monospace}.r{display:flex;align-items:center;gap:16px;border-top:1px solid #8885;padding:8px 0;flex-wrap:wrap}
-.r b{min-width:74px}.r span{display:flex;align-items:center;gap:6px}h1{font-size:22px;margin:0}</style>
-<h1>Which is easier to read?</h1><p>Both show the same word. Each version is a team of letter shapes. Click the one you read more easily, or press ← / →. Stop whenever you like.</p>
-<div id=new></div><div id=pair><button id=L aria-label="Left word"></button><button id=R aria-label="Right word"></button></div>
-<div id=row><button id=tie>Same (↓)</button><button id=undo>Undo</button><span id=info></span></div>
-<h2>Your results code</h2><p>Copy this and paste it into the chat when you are done.</p><textarea id=code readonly></textarea><button id=copy>Copy</button>
-<h2>Ratings so far (WAR)</h2><p>Extra wins per 100 matches compared with the starting shape, which is always 0. Matches played are in brackets; ignore anything under about 8.</p><div id=rank>None yet.</div>
+<!DOCTYPE html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Letter duel</title><meta name="claude:search" content="A two-choice word test. The same word is drawn twice with different experimental letter shapes, and the reader taps the version that is easier to read. Picks save automatically and rank the letter shapes. Black, white and red layout with two large tap areas; also known as a letter duel or A/B font test.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#000,#f4f4f4);--line:light-dark(#c4c4c4,#4a4a4a);--red:light-dark(#d10029,#ff5470)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}body{margin:0 auto;max-width:960px;padding:16px;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,Helvetica,Arial,sans-serif}
+h1{font-size:30px;line-height:1.05;margin:0 0 14px;border-top:8px solid var(--red);padding-top:12px}
+svg{fill:currentColor;display:block;max-width:100%}#pair{display:grid;grid-template-columns:1fr 1fr;gap:12px;touch-action:manipulation}
+button{font:inherit;min-height:44px;padding:8px 16px;background:none;color:inherit;border:1px solid var(--line);border-radius:4px;cursor:pointer}
+#pair button{min-height:min(42vh,300px);display:flex;align-items:center;justify-content:center;padding:10px;border:2px solid var(--line)}
+@media(hover:hover){button:hover{border-color:var(--red)!important}}button:focus-visible{outline:3px solid var(--red);outline-offset:2px}button:active{border-color:var(--red)!important}button:disabled{opacity:.35}
+#row{display:grid;grid-template-columns:2fr 1fr;gap:12px;margin:12px 0}#info,#save{margin:0}#save.bad{color:var(--red);font-weight:700}
+#new{display:none;border:2px solid var(--red);padding:10px 14px;margin-bottom:12px;align-items:center;gap:16px}#new.on{display:flex}#new svg{flex:none}
+details{border-top:1px solid var(--line);margin-top:16px;padding-top:10px}summary{cursor:pointer;min-height:32px}
+textarea{width:100%;height:90px;font:16px monospace;background:none;color:inherit}.r{display:flex;align-items:center;gap:16px;border-top:1px solid var(--line);padding:8px 0;flex-wrap:wrap}
+.r b{min-width:84px}.r span{display:flex;align-items:center;gap:6px}</style>
+<h1>Tap the word that's easier to read</h1>
+<div id=new></div><div id=pair><button id=L aria-label="Left word" disabled></button><button id=R aria-label="Right word" disabled></button></div>
+<div id=row><button id=tie disabled>No difference</button><button id=undo disabled>Undo</button></div>
+<p id=info></p><p id=save role=status>Loading your saved picks…</p>
+<details><summary>Ratings so far</summary><p>Extra wins per 100 matches compared with the starting shape, which is always 0. Matches played are in brackets; ignore anything under about 8.</p><div id=rank>None yet.</div></details>
+<details><summary>Results code (backup)</summary><p>Only needed if saving fails: copy this into the chat.</p><textarea id=code readonly aria-label="Results code"></textarea></details>
 <script>
 const D=__DATA__,$=x=>document.getElementById(x),STY=["CORNERS","WEIGHT","STROKE","WIDTH","SILENT"],EVERY=12,FIRST=30;
 let log=[],cur=null,seenNew=0;
@@ -45,7 +53,8 @@ function next(){const s=Math.random()<.5?"s":"l",fresh=unlocked().find(t=>!playe
 function draw(fresh){const h=cur.s==="s"?20:52;$("L").innerHTML=word(cur.w,h,cur.l);$("R").innerHTML=word(cur.w,h,cur.r);
   $("new").className=fresh?"on":"";if(fresh)$("new").innerHTML=`<svg height=52 viewBox="0 0 333 900" fill-rule=evenodd><path d="${D.cand[fresh][0]}"/></svg><div><b>New symbol: ${fresh}</b><br>From now on "${fresh}" is one symbol, as in "${cur.w}". You are comparing versions of it now.</div>`;
   const prev=log[log.length-1];$("info").textContent=`${log.length} choices`+(prev&&prev.w?`. Last word: ${prev.w}`:"");
-  const enc=o=>Object.entries(o).map(([k,v])=>k+v).join(""),code=log.map(l=>enc(l.a)+(l.tie?"_":"-")+enc(l.b)+l.s).join(".");$("code").value=code;location.hash=code;rank()}
+  $("code").value=log.map(token).join(".");$("undo").disabled=!log.length;rank()}
+const enc=o=>Object.entries(o).map(([k,v])=>k+v).join(""),token=l=>enc(l.a)+(l.tie?"_":"-")+enc(l.b)+l.s;
 // One joint model: a lineup's strength is the sum of its shapes' ratings; win chance is logistic in the gap.
 // WAR = extra wins per 100 matches when this shape replaces the starting (Trainer) shape. Ridge prior keeps thin data near 0.
 function fitAll(){const th={},K=[];for(const l of log)for(const k in l.a)if(!(k in th)){th[k]=Array(count(k)).fill(0);K.push(k)}
@@ -56,12 +65,23 @@ function fitAll(){const th={},K=[];for(const l of log)for(const k in l.a)if(!(k 
   const out={};for(const k of K)out[k]=th[k].map((v,i)=>({i,war:100*(1/(1+Math.exp(th[k][0]-v))-.5),n:log.filter(l=>k in l.a&&(l.a[k]===i||l.b[k]===i)).length})).sort((a,b)=>b.war-a.war);return out}
 function rank(){const R=fitAll(),ts=[...STY,...D.singles,...D.combos].filter(t=>t in R);if(!ts.length){$("rank").textContent="None yet.";return}
   $("rank").innerHTML=ts.map(t=>`<div class=r><b>${t}</b>${R[t].map(r=>`<span>${t in D.names?D.names[t][r.i]:`<svg height=30 viewBox="0 0 333 900" fill-rule=evenodd><path d="${D.cand[t][r.i]}"/></svg>`} ${r.war>0?"+":""}${r.war.toFixed(0)}<small>(${r.n})</small></span>`).join("")}</div>`).join("")}
-function choose(k){const {l,r,w,s}=cur;log.push(k==="r"?{a:r,b:l,w,s}:{a:l,b:r,tie:k==="t",w,s});next()}
+let db=null,waiting=0,failed="",ready=false;
+function status(){$("save").className=failed||(ready&&!db)?"bad":"";
+  $("save").textContent=failed?`Not saved: ${failed}. Copy the results code below into the chat.`:!db?"Saving is not available here. Copy the results code below into the chat when you stop.":waiting?"Saving…":"All picks saved. Stop whenever you like."}
+// each pick is its own document, so a lost write can never damage the others
+function send(op){if(!db)return;waiting++;status();op().catch(e=>{failed=e.code||String(e)}).finally(()=>{waiting--;status()})}
+function choose(k){if(!ready)return;const {l,r,w,s}=cur,x=k==="r"?{a:r,b:l,w,s}:{a:l,b:r,tie:k==="t",w,s};
+  x.id=Date.now()+"-"+Math.random().toString(36).slice(2,8);log.push(x);send(()=>db.doc("picks/"+x.id).set({pick:token(x),word:w,at:Date.now()}));next()}
 $("L").onclick=()=>choose("l");$("R").onclick=()=>choose("r");$("tie").onclick=()=>choose("t");
-$("undo").onclick=()=>{log.pop();next()};
-$("copy").onclick=()=>{$("code").select();document.execCommand("copy")};
-document.onkeydown=e=>{if(e.target.id==="code")return;const k={ArrowLeft:"l",ArrowRight:"r",ArrowDown:"t"}[e.key];if(k){e.preventDefault();choose(k)}};
-const dec=x=>{const o={};for(const [,k,v] of x.matchAll(/([A-Z]+|[a-z]+)(\d)/g)){if(!(k in D.use)||+v>=count(k))throw Error("bad results code: "+x);o[k]=+v}return o};
-if(location.hash.length>1)log=location.hash.slice(1).split(".").map(x=>{const m=x.match(/^((?:[A-Za-z]+\d)+)([-_])((?:[A-Za-z]+\d)+)([sl])$/);if(!m)throw Error("bad results code: "+x);return{a:dec(m[1]),b:dec(m[3]),tie:m[2]==="_",s:m[4]}});
-next();
+$("undo").onclick=()=>{const x=log.pop();send(()=>db.doc("picks/"+x.id).delete());next()};
+document.onkeydown=e=>{if(e.target.id==="code"||e.repeat)return;const k={ArrowLeft:"l",ArrowRight:"r",ArrowDown:"t"}[e.key];if(k){e.preventDefault();choose(k)}};
+const dec=x=>{const o={};for(const [,k,v] of x.matchAll(/([A-Z]+|[a-z]+)(\d)/g)){if(!(k in D.use)||+v>=count(k))throw Error("bad pick: "+x);o[k]=+v}return o};
+const parse=x=>{const m=x.match(/^((?:[A-Za-z]+\d)+)([-_])((?:[A-Za-z]+\d)+)([sl])$/);if(!m)throw Error("bad pick: "+x);return{a:dec(m[1]),b:dec(m[3]),tie:m[2]==="_",s:m[4]}};
+async function start(){
+  const late=new Promise(r=>setTimeout(()=>r("late"),10000));
+  if(self.claude?.use){const got=await Promise.race([claude.use("db"),late]);if(got&&got!=="late"){db=got;
+    const snap=await Promise.race([db.collection("picks").limit(1000).get(),late]);
+    if(snap==="late")failed="earlier picks did not load";else log=snap.docs.map(d=>({...parse(d.data().pick),w:d.data().word,id:d.id}))}}
+  ready=true;for(const b of ["L","R","tie"])$(b).disabled=false;status();next()}
+next();start().catch(e=>{failed=e.code||String(e);ready=true;for(const b of ["L","R","tie"])$(b).disabled=false;status();next()});
 </script></html>
