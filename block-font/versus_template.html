@@ -29,7 +29,7 @@ function results(){if(!log.length){$("tw").textContent="Average place for each f
   $("tw").innerHTML=`<table><tr><th>Average place (1 = best)<th>All${LABEL.map(l=>`<th>${l}`).join("")}</tr>${rows.map(r=>`<tr><td>${r.f.name}<td>${r.all.toFixed(1)}${r.at.map(x=>`<td>${x===null?"":x.toFixed(1)}`).join("")}`).join("")}</table>`}
 LABEL.forEach((l,i)=>{const b=document.createElement("button");b.textContent=l;b.onclick=()=>{level=i;draw()};$("dens").append(b)});
 $("names").onclick=()=>{names=!names;marks()};$("again").onclick=draw;
-$("next").onclick=()=>{const d={font:"1.3",level,timesPx:SIZES[level],order:[...order],sizes:Object.fromEntries(cards.map(c=>[c.f.id,+c.size.toFixed(2)])),texts:Object.fromEntries(cards.map(c=>[c.f.id,c.text])),named:names,note:$("note").value.trim(),dpr:devicePixelRatio,at:Date.now()};log.push(d);
+$("next").onclick=()=>{const d={font:"1.4",level,timesPx:SIZES[level],order:[...order],sizes:Object.fromEntries(cards.map(c=>[c.f.id,+c.size.toFixed(2)])),texts:Object.fromEntries(cards.map(c=>[c.f.id,c.text])),named:names,note:$("note").value.trim(),dpr:devicePixelRatio,at:Date.now()};log.push(d);
   if(db){waiting++;db.doc("rankings/"+d.at+"-"+Math.random().toString(36).slice(2,8)).set(d).catch(e=>{failed=e.code||String(e)}).finally(()=>{waiting--;status()})}
   level=(level+1)%SIZES.length;draw();results();status();scrollTo(0,0)};
 (async()=>{await Promise.all(FONTS.map(f=>document.fonts.load(`20px "${f.id}"`)));draw();results();const late=new Promise(r=>setTimeout(r,8000,"late"));

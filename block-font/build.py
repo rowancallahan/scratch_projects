@@ -29,7 +29,7 @@ def lines(spec):
     return sum(1 if st[0] == "." else len(st) // 2 - 1 for st in spec.split())
 LINES = range(2, 6)   # every symbol uses 2 to 5 lines (a closed o already takes 4)
 # Drawn from the reader's own descriptions; they need a finer line to fit and may use more strokes.
-THIN = {"oa": 64}
+THIN = {"oa": 64, "ea": 58}
 for k, v in SHAPES.items(): assert k in THIN or lines(v) in LINES, (k, lines(v))
 # added inside c and g when they sound like s and j
 SOFT = {SHAPES["c"]: " 3553", SHAPES["g"]: " .45"}
@@ -125,9 +125,21 @@ def strokes(spec, rect, s, corner=0):
     assert not g.is_empty and g.is_valid, spec
     return g
 
+CAP = "wedge"   # or line, zigzag, wave: those blur into an extra stroke when small, see caps.py
+def cap_mark():
+    """Mark under a capital. It must not look like a stroke of the letter above it."""
+    lo, hi = BOT - 98, BOT - 34
+    if CAP == "line": return box(SIDE, BOT - 80, W - SIDE, BOT - 38)
+    if CAP == "wedge": return Polygon([(W / 2 - 150, lo), (W / 2 + 150, lo), (W / 2 + 40, hi), (W / 2 - 40, hi)])
+    if CAP == "block": return box(W / 2 - 95, lo, W / 2 + 95, hi)
+    if CAP == "corner": return Polygon([(SIDE, lo), (SIDE + 230, lo), (SIDE, hi + 14)])
+    n = {"zigzag": 6, "wave": 4}[CAP]; h = 17   # half strokes; an even number starts and ends low
+    pts = [(SIDE + h + i / n * (W - 2 * SIDE - 2 * h), (hi - h - 4) if i % 2 else (lo + h + 4)) for i in range(n + 1)]
+    return LineString(pts).buffer(h, cap_style="square", join_style="mitre", mitre_limit=1.6).intersection(box(SIDE, lo, W - SIDE, hi))
+
 def draw(spec, rect, cap=False, italic=False, stroke=None):
     g = strokes(spec, rect, stroke or STROKE, CORNER)
-    if cap: g = g.union(box(SIDE, BOT - 80, W - SIDE, BOT - 38))
+    if cap: g = g.union(cap_mark())
     if italic: g = g.union(box(0, TOP + 38, W, TOP + 80))
     return g
 
@@ -275,8 +287,8 @@ def build(name, table, inter_path, out, italic=False, combos=True, bold=False):
     glyf = fb.font["glyf"]
     fb.setupHorizontalMetrics({n: (a, getattr(glyf[n], "xMin", 0)) for n, a in metrics.items()})
     fb.setupHorizontalHeader(ascent=TOP + 100, descent=BOT - 100)
-    fb.setupNameTable(dict(familyName=name, styleName=style, uniqueFontIdentifier=f"{name}-{style}-1.3",
-        fullName=f"{name} {style}", psName=name.replace(" ", "") + "-" + style, version="Version 1.3",
+    fb.setupNameTable(dict(familyName=name, styleName=style, uniqueFontIdentifier=f"{name}-{style}-1.4",
+        fullName=f"{name} {style}", psName=name.replace(" ", "") + "-" + style, version="Version 1.4",
         licenseDescription="SIL Open Font License 1.1. Some symbols derived from Inter, (c) The Inter Project Authors. Numbers derived from Liberation Serif, (c) Google Corporation and Red Hat, Inc."))
     fb.setupOS2(sTypoAscender=TOP + 100, sTypoDescender=BOT - 100, sTypoLineGap=0, usWinAscent=TOP + 100, usWinDescent=100 - BOT,
                 sxHeight=TOP, sCapHeight=TOP, achVendID="NONE", fsSelection=0x20 if bold else 0x01 if italic else 0x40, usWeightClass=700 if bold else 400)
