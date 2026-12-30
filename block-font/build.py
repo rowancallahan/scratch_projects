@@ -8,7 +8,7 @@ from fontTools.pens.boundsPen import BoundsPen
 from fontTools.pens.cu2quPen import Cu2QuPen
 from fontTools.pens.transformPen import TransformPen
 from fontTools.feaLib.builder import addOpenTypeFeaturesFromString
-from shapely.geometry import LineString, Polygon, box
+from shapely.geometry import LineString, Point, Polygon, box
 from shapely.geometry.polygon import orient
 from shapely.ops import unary_union
 
@@ -19,8 +19,8 @@ SHARED = dict(c="88080080", h="0800 058580", i="4440 .47", l="080080", m="000888
   # combined consonants, each one full-size letter hinting at both parts: th = t + h, ch = c around h, dot = h or nasal/hard ending
   th="0800 4840 8880 0484", sh="88058300 .71", ch="88080080 4843", ph="0008888404 .62", ng="00088088 8040", ck="0800 880480 .74",
   # vowel pairs, still being chosen
-  ee="0888 0484 0080", ea="003858 3058 5880 0333 0030", ai="002850 8880", ay="080454 8820", au="08008088 0484",
-  oo="0800303808 5850808858", oi="0800808808 4840", oa="0800606808 0464 6080", ow="0800808808 4044", ou="08008088 .44")
+  ee="0888 0484 0080", ea="003858 3058 5880 1383 0030", ai="002850 8880", ay="080454 8820", au="08008088 0484",
+  oo="0800303808 5850808858", oi="0800808808 4840", oa="0800606808 0464 6080", ow="0800808808 4044", ou="06008086 0888")
 SHAPES = dict(SHARED, a="00088880 0484", b="0800808505", d="8880000585", e="88080080 0474",
   f="880800 0474", g="8808008084", k="0800 880480", p="0008888404", z="08880080")
 def lines(spec):
@@ -32,27 +32,39 @@ THIN = {"oo": 36, "ea": 36, "oa": 50}
 for k, v in SHAPES.items(): assert k in THIN or lines(v) in LINES, (k, lines(v))
 # added inside c and g when they sound like s and j
 SOFT = {SHAPES["c"]: " 3553", SHAPES["g"]: " .45"}
-PUNCT = {".": "#00028280", ",": "#028200", ":": "#00028280 #05078785", ";": "#028200 #05078785",
-  "!": "#088843 #00018180", "-": "#04058584", "–": "#04058584", "—": "#04058584", "_": "#00018180",
-  "'": "#286825", "’": "#286825", "‘": "#286865", '"': "#083805 #588855", "”": "#083805 #588855",
-  "“": "#083835 #588885", "•": "#03058583", "…": "#00012120 #30315150 #60618180"}
+# Punctuation: round, large and centred in the line. "@xyr" = disc of radius r*17, "#" = filled polygon.
+PUNCT = {".": "@446", ",": "@466 #666341213346", ":": "@465 @425", ";": "@475 @435 #636240203243",
+  "!": "#28685333 @415", "-": "#04058584", "–": "#04058584", "—": "#04058584", "_": "#00018180",
+  "'": "@475 #676644243547", "’": "@475 #676644243547", "‘": "@475 #272644645547", '"': "#083805 #588855", "”": "#083805 #588855",
+  "“": "#083835 #588885", "•": "@447", "…": "@142 @442 @742"}
 # Digits have cut corners so 0/o, 1/i, 2/z and 5/s stay distinct from the square letters.
 DIGITS = {"0": "200206286886826020 2266", "1": "264840 2060", "2": "06286886850080", "3": "0628688685648382602002",
   "4": "60680383", "5": "880805658482602002", "6": "8668280602206082846504", "7": "088820",
   "8": "280605246485866828 240302206082836424", "9": "0220608286682806042384",
-  "<": "770471", ">": "178411", "=": "0383 0585", "+": "0484 4246", "≤": "880582 0080", "≥": "088502 0080", "≠": "0383 0585 2167", "→": "0484 578451", "⇒": "0363 0565 488440",
-  "?": "06286886854443 .41", "(": "68262260", ")": "28666220", "/": "0088"}
+  "<": "860482", ">": "068402", "=": "0383 0585", "+": "0484 4246", "≤": "870583 0282", "≥": "078503 0282", "≠": "0383 0585 2266", "→": "0484 568452", "⇒": "0363 0565 468442",
+  "?": "06286886854443 .41", "/": "0088"}
 # Private-use characters for the combined symbols, so Neovim can show one in a single cell.
 # Append only: nvim/blockfont.lua and saved configs rely on the order. Capitals are at +0x40.
 COMBO_ORDER = "th sh ch ph ng ck ee ea ai ay au oo oi oa ow ou".split()
 COMBO_BASE = 0xE400
 OPS = {"<=": "≤", ">=": "≥", "!=": "≠", "->": "→", "=>": "⇒"}
-WIDE = {"<=": "770372 0080", ">=": "178312 0080", "!=": "0383 0585 3157", "->": "0484 678461", "=>": "0373 0575 588450"}   # two cells wide
+WIDE = {"<=": "672563 2262", ">=": "276523 2262", "!=": "2363 2565 3256", "->": "1474 567452", "=>": "1363 1565 567452"}   # two cells wide
 COMBOS = [k for k in SHARED if len(k) == 2]
 assert len(SHAPES) == 26 + len(COMBOS) and set(COMBO_ORDER) == set(COMBOS)
 assert len(SHAPES) + 2 <= 50, "symbol budget"
 norm = lambda spec: frozenset(min(st, "".join(re.findall("..", st)[::-1])) if st[0] != "." else st for st in spec.split())
 seen = {}
+# Opening shapes only; closing ones are mirrored. HEAVY = line thickness, so brackets stand out from letters.
+BRACKET_SETS = {
+  "A": {"(": "7836243270", "[": "78181070", "{": "78585524535070"},                        # classic, heavier line
+  "B": {"(": "7836243270", "[": "78080070 3830", "{": "78585524535070 .14"},                # [ has a double wall, { has a dot
+  "C": {"(": "#7816041270523456", "[": "#8808008081414787", "{": "#884835043340808161546787"},   # solid
+  "D": {"(": "7857362523325170", "[": "#8808008081414787", "{": "#884835043340808161546787"}}   # round ( with solid [ and {
+HEAVY = 78
+def brackets(name):
+    mirror = lambda spec: " ".join((st[0] if st[0] in "#." else "") + "".join(str(8 - int(p[0])) + p[1] for p in re.findall(r"\d\d", st)) for st in spec.split())
+    return {c: v for o, spec in BRACKET_SETS[name].items() for c, v in ((o, spec), (dict(zip("([{", ")]}"))[o], mirror(spec)))}
+BRACKETS = brackets("D")
 for table in (SHAPES, DIGITS):
     for letter, spec in table.items():
         assert seen.setdefault(norm(spec), letter) == letter, f"{letter} reuses the shape of {seen[norm(spec)]}"
@@ -88,6 +100,8 @@ def strokes(spec, rect, s, corner=0):
     for st in spec.split():
         if st[0] == "#":
             parts.append(Polygon([(fx(st[k], 0), fy(st[k + 1], 0)) for k in range(1, len(st), 2)])); continue
+        if st[0] == "@":
+            parts.append(Point(fx(st[1], 0), fy(st[2], 0)).buffer(int(st[3]) * 17, 10)); continue
         if st[0] == ".":
             cx, cy, d = fx(st[1]), fy(st[2]), s * .8
             parts.append(box(cx - d, cy - d, cx + d, cy + d)); continue
@@ -193,8 +207,9 @@ def code_features():
         f.append(f"lookup L{i} {{ ignore sub {marks} {a}' {b}; ignore sub {a}' {b} {marks}; sub {a}' lookup SP {b}' lookup W{i}; }} L{i};")
     return "\n".join(f + ["} calt;"])
 
-def build(name, table, inter_path, out, italic=False, combos=True):
-    style = "Italic" if italic else "Regular"
+def build(name, table, inter_path, out, italic=False, combos=True, bold=False):
+    m = 1.35 if bold else 1
+    style = "Bold" if bold else "Italic" if italic else "Regular"
     glyphs, metrics, cmap = {}, {}, {}
     def add(n, g):
         assert n not in glyphs, n
@@ -203,21 +218,24 @@ def build(name, table, inter_path, out, italic=False, combos=True):
     for b, spec in table.items():
         for up in (False, True):
             n = "u_" + b.upper() if up else "l_" + b
-            add(n, to_glyph(draw(spec, CELL, up, italic, THIN.get(b))))
+            add(n, to_glyph(draw(spec, CELL, up, italic, THIN.get(b, STROKE) * m)))
             if len(b) == 2: cmap[COMBO_BASE + COMBO_ORDER.index(b) + 0x40 * up] = n
             if len(b) == 1:   # .sil marks silent letters for later use; drawn the same for now
                 cmap[ord(b.upper() if up else b)] = n
-                add(n + ".sil", to_glyph(draw(spec, CELL, up, italic)))
-            if b in "cg": add(n + ".soft", to_glyph(draw(spec + SOFT[spec], CELL, up, italic)))
+                add(n + ".sil", to_glyph(draw(spec, CELL, up, italic, STROKE * m)))
+            if b in "cg": add(n + ".soft", to_glyph(draw(spec + SOFT[spec], CELL, up, italic, STROKE * m)))
     for ch, spec in PUNCT.items():
         n = f"p{ord(ch):04X}"
         add(n, to_glyph(strokes(spec, CELL, 0))); cmap[ord(ch)] = n
+    for ch, spec in BRACKETS.items():
+        n = f"b{ord(ch):04X}"
+        add(n, to_glyph(draw(spec, CELL, stroke=HEAVY * m))); cmap[ord(ch)] = n
     for ch, spec in DIGITS.items():   # digits keep cut corners, letters are curved
         n = f"d{ord(ch):04X}"
-        add(n, to_glyph(draw(spec, CELL))); cmap[ord(ch)] = n
+        add(n, to_glyph(draw(spec, CELL, stroke=STROKE * m))); cmap[ord(ch)] = n
     if not combos:   # Block Code: operator ligatures drawn across both cells
         add("spacer", TTGlyphPen(None).glyph())
-        for i, spec in enumerate(WIDE.values()): add(f"wide{i}", to_glyph(strokes(spec, (SIDE - W, BOT, W - SIDE, TOP), STROKE)))
+        for i, spec in enumerate(WIDE.values()): add(f"wide{i}", to_glyph(strokes(spec, (SIDE - W, BOT, W - SIDE, TOP), STROKE * m)))
     # remaining symbols come from Inter (SIL OFL), fitted to the square
     src = TTFont(inter_path); gs, best = src.getGlyphSet(), src.getBestCmap()
     for cp in [*range(33, 127), *map(ord, "×÷°©®™€£¥§←→↑↓≤≥≠")]:
@@ -238,13 +256,13 @@ def build(name, table, inter_path, out, italic=False, combos=True):
     glyf = fb.font["glyf"]
     fb.setupHorizontalMetrics({n: (a, getattr(glyf[n], "xMin", 0)) for n, a in metrics.items()})
     fb.setupHorizontalHeader(ascent=890, descent=-210)
-    fb.setupNameTable(dict(familyName=name, styleName=style, uniqueFontIdentifier=f"{name}-{style}-0.8",
-        fullName=f"{name} {style}", psName=name.replace(" ", "") + "-" + style, version="Version 0.8",
+    fb.setupNameTable(dict(familyName=name, styleName=style, uniqueFontIdentifier=f"{name}-{style}-0.9",
+        fullName=f"{name} {style}", psName=name.replace(" ", "") + "-" + style, version="Version 0.9",
         licenseDescription="SIL Open Font License 1.1. Some symbols derived from Inter, (c) The Inter Project Authors."))
     fb.setupOS2(sTypoAscender=890, sTypoDescender=-210, sTypoLineGap=0, usWinAscent=890, usWinDescent=210,
-                sxHeight=TOP, sCapHeight=TOP, achVendID="NONE", fsSelection=0x01 if italic else 0x40)
+                sxHeight=TOP, sCapHeight=TOP, achVendID="NONE", fsSelection=0x20 if bold else 0x01 if italic else 0x40, usWeightClass=700 if bold else 400)
     os2 = fb.font["OS/2"]; os2.panose.bFamilyType, os2.panose.bProportion = 2, 9
-    fb.font["head"].macStyle = 2 if italic else 0
+    fb.font["head"].macStyle = 1 if bold else 2 if italic else 0
     fb.setupPost(isFixedPitch=1)
     addOpenTypeFeaturesFromString(fb.font, features() if combos else code_features())
     os2.recalcUnicodeRanges(fb.font); os2.recalcCodePageRanges(fb.font)
@@ -257,4 +275,5 @@ if __name__ == "__main__":
     for name, table in (("Block Practice", SHAPES), ("Block Code", SHAPES)):
         for it in (False, True):
             jobs.append((name, table, sys.argv[1], name.replace(" ", "") + ("-Italic" if it else "") + ".ttf", it, name != "Block Code"))
+        jobs.append((name, table, sys.argv[1], name.replace(" ", "") + "-Bold.ttf", False, name != "Block Code", True))
     with Pool(4) as pool: pool.starmap(build, jobs)

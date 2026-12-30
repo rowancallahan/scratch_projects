@@ -13,7 +13,7 @@ def show(font, t):
         n, _, v = g[2:].partition(".")
         out += f"({n})" if v == "sil" else n + "*" if v == "soft" else f"[{n}]" if len(n) > 1 else n
     return out
-fonts = [F(f"Block{n}.ttf") for n in ("Practice", "Practice-Italic")]
+fonts = [F(f"Block{n}.ttf") for n in ("Practice", "Practice-Italic", "Practice-Bold")]
 CASES = {"yes": "yes", "eye": "ey(e)", "style": "styl(e)", "change": "[ch]ang*(e)", "changes": "[ch]ang*es", "longed": "long*(e)d", "face": "fac*(e)", "city": "c*ity", "page": "pag*(e)", "the": "[th]e", "bed": "bed",
   "walked": "wa(l)k(e)d", "wanted": "wanted", "takes": "tak(e)s", "horses": "h" + "orses", "know": "(k)n[ow]", "write": "(w)rit(e)",
   "who": "(w)ho", "what": "w(h)at", "night": "ni(g)(h)t", "ghost": "g(h)ost", "watch": "wa(t)[ch]", "would": "w[ou](l)d",
@@ -21,8 +21,8 @@ CASES = {"yes": "yes", "eye": "ey(e)", "style": "styl(e)", "change": "[ch]ang*(e
 for f in fonts:
     for w, want in CASES.items(): assert show(f, w) == want, (w, show(f, w), want)
     for t in [chr(c) for c in range(32, 127)] + ["th", "oo"]: assert f.shape(t)[1] == .333, t
-code = F("BlockCode.ttf")
-for t in ["this = that[oo] -> check", "return x != y  # the end", "|~^{}<>`@$%&*"]:
+for code in map(F, ("BlockCode.ttf", "BlockCode-Italic.ttf", "BlockCode-Bold.ttf")):
+  for t in ["this = that[oo] -> check", "return x != y  # the end", "|~^{}<>`@$%&*"]:
     g, w = code.shape(t); assert len(g) == len(t) and abs(w - .333 * len(t)) < 1e-9 and ".notdef" not in g, (t, g, w)
 D = cmudict.dict(); ok = []; bad = []
 for w in top_n_list("en", 5000):
