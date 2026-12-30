@@ -2,7 +2,7 @@
 Space = Block letters alone (57, Times = 100, from compare.py's blur model) x symbols left after combining."""
 from collections import Counter
 from wordfreq import top_n_list, word_frequency
-START = "th sh ch ph ng ck ee ea ai ay au oo oi oa ow ou".split()
+START = "th sh ch ph ng ck ee ea ai ay au oo oa ow ou".split()
 W = {w: word_frequency(w, "en") for w in top_n_list("en", 8000) if w.isascii() and w.isalpha()}
 TOTAL = sum(f * (len(w) + 1) for w, f in W.items())
 def symbols(w, s):   # fewest symbols that spell the word

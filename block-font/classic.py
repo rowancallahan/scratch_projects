@@ -104,7 +104,7 @@ def make(name, base, heavy, out, squeeze, gap, mono=False, combos=(), punct=1.0,
 
 if __name__ == "__main__":
     d, out = sys.argv[1:]; L = "/usr/share/fonts/truetype/liberation/LiberationSerif-"
-    ALL = B.COMBO_ORDER + LONG
+    ALL = B.COMBOS + LONG
     make("Dense Serif", L + "Regular.ttf", L + "Regular.ttf", f"{out}/DenseSerif.ttf", .7, .012, combos=ALL, punct=1.25, thicken=.024, strong=L + "Bold.ttf")
     make("Dense Sans", f"{d}/roboto-condensed-latin-500-normal.ttf", f"{d}/roboto-condensed-latin-800-normal.ttf", f"{out}/DenseSans.ttf", .68, .03, combos=ALL, punct=1.2, strong=f"{d}/roboto-condensed-latin-900-normal.ttf")
-    make("Dense Code", f"{d}/iosevka-latin-500-normal.ttf", f"{d}/iosevka-latin-900-normal.ttf", f"{out}/DenseCode.ttf", .6, .03, mono=True, combos=B.COMBO_ORDER, punct=1.3, extra=f"{d}/iosevka-extra-500-normal.ttf", strong=f"{d}/iosevka-latin-900-normal.ttf")
+    make("Dense Code", f"{d}/iosevka-latin-500-normal.ttf", f"{d}/iosevka-latin-900-normal.ttf", f"{out}/DenseCode.ttf", .6, .03, mono=True, combos=B.COMBOS, punct=1.3, extra=f"{d}/iosevka-extra-500-normal.ttf", strong=f"{d}/iosevka-latin-900-normal.ttf")

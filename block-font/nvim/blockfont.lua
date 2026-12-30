@@ -9,6 +9,7 @@ local ORDER = { 'th', 'sh', 'ch', 'ph', 'ng', 'ck', 'ee', 'ea', 'ai', 'ay', 'au'
 local OPS = { ['<='] = '≤', ['>='] = '≥', ['!='] = '≠', ['->'] = '→', ['=>'] = '⇒' }
 local CONS, VOWEL = {}, {}
 for i, k in ipairs(ORDER) do (i <= 6 and CONS or VOWEL)[k] = 0xE400 + i - 1 end
+VOWEL.oi = nil   -- retired, but its place in ORDER must stay
 
 -- Combined symbols in a line: list of { byte column (from 0), character }. Same rules as the font.
 function M.scan(line)
@@ -28,7 +29,7 @@ function M.scan(line)
   end
   for i = 1, #line - 1 do
     local cp = pair(i, VOWEL)
-    if cp and not (low:sub(i, i + 1) == 'oi' and taken[i + 2] == 'ng') then   -- do|ing
+    if cp then
       taken[i], taken[i + 1] = true, true
       out[#out + 1] = { i - 1, fn.nr2char(cp) }
     end

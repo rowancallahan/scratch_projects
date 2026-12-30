@@ -18,7 +18,7 @@ fonts = [F(f"Block{n}.ttf") for n in ("Practice", "Practice-Italic", "Practice-B
 CASES = {"yes": "yes", "eye": "ey(e)", "style": "styl(e)", "change": "[ch]ang*(e)", "changes": "[ch]ang*es", "longed": "long*(e)d", "face": "fac*(e)", "city": "c*ity", "page": "pag*(e)", "the": "[th]e", "bed": "bed",
   "walked": "wa(l)k(e)d", "wanted": "wanted", "takes": "tak(e)s", "horses": "h" + "orses", "know": "(k)n[ow]", "write": "(w)rit(e)",
   "who": "(w)ho", "what": "w(h)at", "night": "ni(g)(h)t", "ghost": "g(h)ost", "watch": "wa(t)[ch]", "would": "w[ou](l)d",
-  "climb": "clim(b)", "doing": "doi[ng]", "coin": "c[oi]n", "play": "pl[ay]", "true": "tru(e)", "Then": "[TH]en", "KNIFE": "(K)NIF(E)"}
+  "climb": "clim(b)", "doing": "doi[ng]", "coin": "coin", "play": "pl[ay]", "true": "tru(e)", "Then": "[TH]en", "KNIFE": "(K)NIF(E)"}
 for f in fonts:
     for w, want in CASES.items(): assert show(f, w) == want, (w, show(f, w), want)
     for t in [chr(c) for c in range(32, 127)] + ["th", "oo"]: assert f.shape(t)[1] == B.W / 1000, t

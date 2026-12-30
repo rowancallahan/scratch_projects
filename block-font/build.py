@@ -18,10 +18,10 @@ SHARED = dict(c="88080080", h="0800 058580", i="4440 .47", l="080080", m="000888
   n="00088880", o="0800808808", q="8088080484", r="000888", s="880804848000", t="0888 4840", u="08008088",
   v="084088", w="08008088 4840", x="0880 0088", y="080484 888000", j="88800003",
   # combined consonants, each one full-size letter hinting at both parts: th = t + h, ch = c around h, dot = h or nasal/hard ending
-  th="0800 4840 8880 0484", sh="88058300 .71", ch="88080080 4843", ph="0008888404 .62", ng="00088088 8040", ck="0800 880480 .74",
+  th="0800 4840 8880 0484", sh="88058300 .71", ch="88080080 4843", ph="0008888404 .62", ng="00088880 8040 .44", ck="0800 880480 .74",
   # vowel pairs, still being chosen
-  ee="0888 0484 0080", ea="003858 3058 5880 1383 0030", ai="002850 8880", ay="080454 8820", au="08008088 0484",
-  oo="0800303808 5850808858", oi="0800808808 4840", oa="0800606808 0464 6080", ow="0800808808 4044", ou="08008088 0585 .42")
+  ee="0888 0484 0080", ea="004880 0383 0080 0888", ai="002850 8880", ay="080454 8820", au="08008088 0484",
+  oo="0800808808 4840", oa="0800606808 0464 6080", ow="0800808808 4044", ou="08008088 0585 .42")
 SHAPES = dict(SHARED, a="00088880 0484", b="0800808505", d="8880000585", e="88080080 0474",
   f="880800 0474", g="8808008084", k="0800 880480", p="0008888404", z="08880080")
 def lines(spec):
@@ -29,7 +29,7 @@ def lines(spec):
     return sum(1 if st[0] == "." else len(st) // 2 - 1 for st in spec.split())
 LINES = range(2, 6)   # every symbol uses 2 to 5 lines (a closed o already takes 4)
 # Drawn from the reader's own descriptions; they need a finer line to fit and may use more strokes.
-THIN = {"oo": 48, "ea": 46, "oa": 64}
+THIN = {"oa": 64}
 for k, v in SHAPES.items(): assert k in THIN or lines(v) in LINES, (k, lines(v))
 # added inside c and g when they sound like s and j
 SOFT = {SHAPES["c"]: " 3553", SHAPES["g"]: " .45"}
@@ -45,11 +45,12 @@ SERIF = "/usr/share/fonts/truetype/liberation/LiberationSerif-%s.ttf"
 # Private-use characters for the combined symbols, so Neovim can show one in a single cell.
 # Append only: nvim/blockfont.lua and saved configs rely on the order. Capitals are at +0x40.
 COMBO_ORDER = "th sh ch ph ng ck ee ea ai ay au oo oi oa ow ou".split()
+RETIRED = {"oi"}   # rare, and its shape is now oo; its place in the order stays empty
 COMBO_BASE = 0xE400
 OPS = {"<=": "≤", ">=": "≥", "!=": "≠", "->": "→", "=>": "⇒"}
 WIDE = {"<=": "672563 2262", ">=": "276523 2262", "!=": "2363 2565 3256", "->": "1474 567452", "=>": "1363 1565 567452"}   # two cells wide
 COMBOS = [k for k in SHARED if len(k) == 2]
-assert len(SHAPES) == 26 + len(COMBOS) and set(COMBO_ORDER) == set(COMBOS)
+assert len(SHAPES) == 26 + len(COMBOS) and set(COMBO_ORDER) - RETIRED == set(COMBOS)
 assert len(SHAPES) + 2 <= 50, "symbol budget"
 norm = lambda spec: frozenset(min(st, "".join(re.findall("..", st)[::-1])) if st[0] != "." else st for st in spec.split())
 seen = {}
@@ -68,7 +69,7 @@ for table in (SHAPES, SYMBOLS):
     for letter, spec in table.items():
         assert seen.setdefault(norm(spec), letter) == letter, f"{letter} reuses the shape of {seen[norm(spec)]}"
 
-VOWELS = [*"aeiouy", "ee", "ea", "ai", "ay", "au", "oo", "oi", "oa", "ow", "ou"]
+VOWELS = [*"aeiouy", "ee", "ea", "ai", "ay", "au", "oo", "oa", "ow", "ou"]
 def set_shape(width, height):
     """Cell size. Everything else, including line height, follows from it."""
     global W, SIDE, BOT, TOP, CELL
@@ -163,8 +164,7 @@ def features():
     vow = [d for d in COMBOS if d in VOWELS]
     f.append("lookup CLIG { " + " ".join(map(lig, cons)) + " } CLIG;")
     f.append("lookup VPAIR { " + " ".join(map(lig, vow)) + " } VPAIR;")
-    f.append(f"lookup VLIG {{ ignore sub {P('o')}' {P('i')}' {G('ng')};"   # doing, going
-             + " ".join(f"sub {P(d[0])}' lookup VPAIR {P(d[1])}';" for d in vow) + " } VLIG;")
+    f.append("lookup VLIG { " + " ".join(f"sub {P(d[0])}' lookup VPAIR {P(d[1])}';" for d in vow) + " } VLIG;")
     f.append("lookup UNNG { sub l_ng by l_n l_g; sub u_NG by u_N u_G; } UNNG;")
     order = ["CLIG", "VLIG"]
     def rule(target, action, back="", fwd="", start=False, end=False, unless=()):
@@ -275,8 +275,8 @@ def build(name, table, inter_path, out, italic=False, combos=True, bold=False):
     glyf = fb.font["glyf"]
     fb.setupHorizontalMetrics({n: (a, getattr(glyf[n], "xMin", 0)) for n, a in metrics.items()})
     fb.setupHorizontalHeader(ascent=TOP + 100, descent=BOT - 100)
-    fb.setupNameTable(dict(familyName=name, styleName=style, uniqueFontIdentifier=f"{name}-{style}-1.2",
-        fullName=f"{name} {style}", psName=name.replace(" ", "") + "-" + style, version="Version 1.2",
+    fb.setupNameTable(dict(familyName=name, styleName=style, uniqueFontIdentifier=f"{name}-{style}-1.3",
+        fullName=f"{name} {style}", psName=name.replace(" ", "") + "-" + style, version="Version 1.3",
         licenseDescription="SIL Open Font License 1.1. Some symbols derived from Inter, (c) The Inter Project Authors. Numbers derived from Liberation Serif, (c) Google Corporation and Red Hat, Inc."))
     fb.setupOS2(sTypoAscender=TOP + 100, sTypoDescender=BOT - 100, sTypoLineGap=0, usWinAscent=TOP + 100, usWinDescent=100 - BOT,
                 sxHeight=TOP, sCapHeight=TOP, achVendID="NONE", fsSelection=0x20 if bold else 0x01 if italic else 0x40, usWeightClass=700 if bold else 400)
