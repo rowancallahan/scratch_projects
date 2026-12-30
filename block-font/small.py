@@ -5,9 +5,9 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 import build as B
 inter, out = sys.argv[1:]
-O = {"ng": {"now": "00088088 8040", "A": "00088088", "B": "00088880 8040", "C": "00088880 .42", "D": "00088088 .21"},
-     "oo": {"now": "0800303808 5850808858", "A": "0008808800", "B": "0800808808 0484", "C": "0800808808 .24 .64", "D": "0800808808 4840"},
-     "ea": {"now": "003858 3058 5880 1383 0030", "A": "004880 0383", "B": "004880 0383 0080", "C": "10187870 0484"}}
+O = {"ng": {"now": "00088088 8040", "1": "00088880 8040 .44", "2": "00088880 8040 .45"},   # hook of B + dot of C, two dot heights
+     "oo": {"now": "0800303808 5850808858", "D": "0800808808 4840"},
+     "ea": {"now": "003858 3058 5880 1383 0030", "1": "004880 0383 0080 0888", "2": "004880 0383 0080 2868"}}   # B + a third line on top, long or short
 def picture(spec, k, blur):
     g = B.draw(spec, B.CELL, stroke=k); im = Image.new("L", (160, 180)); d = ImageDraw.Draw(im)
     for p in getattr(g, "geoms", [g]):
@@ -32,4 +32,11 @@ for sym, opts in O.items():
         B.SHAPES[sym] = spec; B.THIN[sym] = t; f = f"S{sym}{name}"; B.build(f, B.SHAPES, inter, f"{out}/{f}.ttf")
         css += f"@font-face{{font-family:{f};src:url(data:font/ttf;base64,{base64.b64encode(open(f'{out}/{f}.ttf','rb').read()).decode()})}}"
         w = words[sym]; h += f"<div class=c><b>{name}</b><span style='font:64px/1 {f}'>{sym}</span><span style='font:28px/1 {f}'>{w}</span><span style='font:14px/1 {f}'>{w}</span><span style='font:10px/1 {f}'>{w}</span></div>"
+text = "Each morning a long line of people stood reading in the book room, looking for something good. The evening sea was cool and the moon hung low, bringing a strong breeze along the beach."
+for name, n, e in (("now", "now", "now"), ("new 1", "1", "1"), ("new 2", "2", "2")):
+    B.SHAPES.clear(); B.SHAPES.update(keep); B.THIN.clear(); B.THIN.update(thin); f = "All" + name.replace(" ", "")
+    if n != "now":
+        for sym, spec in (("ng", O["ng"][n]), ("oo", O["oo"]["D"]), ("ea", O["ea"][e]), ("oi", keep["ng"] + " .44")): B.SHAPES[sym] = spec; B.THIN[sym] = B.STROKE
+    B.build(f, B.SHAPES, inter, f"{out}/{f}.ttf"); css += f"@font-face{{font-family:{f};src:url(data:font/ttf;base64,{base64.b64encode(open(f'{out}/{f}.ttf','rb').read()).decode()})}}"
+    h += f"<h2>All together: {name}</h2><div class=c style='display:block'>" + "".join(f"<p style='font:{px}px/.8 {f};margin:8px 0;width:{px*38}px;max-width:100%'>{text}</p>" for px in (28, 16, 11)) + "</div>"
 open(f"{out}/small.html", "w").write(f"<!DOCTYPE html><meta charset=utf-8><style>{css}body{{margin:0;padding:24px;width:1240px;background:#fff;color:#111;font:18px Inter}}h2{{font-size:20px;margin:14px 0 6px}}.c{{border:1px solid #bbb;padding:8px 14px;margin-bottom:6px;display:grid;grid-template-columns:50px 60px 560px 290px 1fr;align-items:center}}.c b{{color:#d10029}}</style>{h}")
