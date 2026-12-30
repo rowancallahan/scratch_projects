@@ -2,7 +2,7 @@
 
 A visual aid for reading English. Spelling is unchanged: copy, search and software see normal text.
 Each symbol is a third of a square wide; `th`, `sh`, `ch`, `ee` etc. are single symbols.
-Every symbol is the same size and thickness and uses 2 to 4 lines. Mark inside c/g = soft, small triangle below = capital, overline = italic.
+Every symbol is the same size and thickness and uses 2 to 4 lines. Mark inside c/g = soft, line on the left = capital (`python3 build.py Inter-Regular.otf wedge triangle` builds the set in `triangle/`, with a small triangle below instead), overline = italic.
 
 **Status:** practice version. Shapes were chosen by one reader's 337 side-by-side picks, which measure preference, not reading speed.
 

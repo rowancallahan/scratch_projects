@@ -1,4 +1,4 @@
-"""Block alphabet: one sound per third-of-a-square cell, max 50 symbols. Usage: python3 build.py Inter-Regular.otf"""
+"""Block alphabet: one sound per third-of-a-square cell, max 50 symbols. Usage: python3 build.py Inter-Regular.otf [capital mark] [outdir]"""
 import re, sys
 from multiprocessing import Pool
 from fontTools.fontBuilder import FontBuilder
@@ -125,7 +125,7 @@ def strokes(spec, rect, s, corner=0):
     assert not g.is_empty and g.is_valid, spec
     return g
 
-CAP = "wedge"   # or line, zigzag, wave: those blur into an extra stroke when small, see caps.py
+CAP = "side"   # an upright line left of a slightly narrower letter. Others: wedge (triangle below), line, zigzag, wave; see caps.py
 def cap_mark():
     """Mark under a capital. It must not look like a stroke of the letter above it."""
     lo, hi = BOT - 98, BOT - 34
@@ -138,6 +138,9 @@ def cap_mark():
     return LineString(pts).buffer(h, cap_style="square", join_style="mitre", mitre_limit=1.6).intersection(box(SIDE, lo, W - SIDE, hi))
 
 def draw(spec, rect, cap=False, italic=False, stroke=None):
+    if cap and CAP == "side":
+        x0, y0, x1, y1 = rect
+        return draw(spec, (x0 + 92, y0, x1, y1), False, italic, stroke).union(box(x0 - 14, y0 - 60, x0 + 28, y1 + 60))
     g = strokes(spec, rect, stroke or STROKE, CORNER)
     if cap: g = g.union(cap_mark())
     if italic: g = g.union(box(0, TOP + 38, W, TOP + 80))
@@ -287,8 +290,8 @@ def build(name, table, inter_path, out, italic=False, combos=True, bold=False):
     glyf = fb.font["glyf"]
     fb.setupHorizontalMetrics({n: (a, getattr(glyf[n], "xMin", 0)) for n, a in metrics.items()})
     fb.setupHorizontalHeader(ascent=TOP + 100, descent=BOT - 100)
-    fb.setupNameTable(dict(familyName=name, styleName=style, uniqueFontIdentifier=f"{name}-{style}-1.4",
-        fullName=f"{name} {style}", psName=name.replace(" ", "") + "-" + style, version="Version 1.4",
+    fb.setupNameTable(dict(familyName=name, styleName=style, uniqueFontIdentifier=f"{name}-{style}-1.5",
+        fullName=f"{name} {style}", psName=name.replace(" ", "") + "-" + style, version="Version 1.5",
         licenseDescription="SIL Open Font License 1.1. Some symbols derived from Inter, (c) The Inter Project Authors. Numbers derived from Liberation Serif, (c) Google Corporation and Red Hat, Inc."))
     fb.setupOS2(sTypoAscender=TOP + 100, sTypoDescender=BOT - 100, sTypoLineGap=0, usWinAscent=TOP + 100, usWinDescent=100 - BOT,
                 sxHeight=TOP, sCapHeight=TOP, achVendID="NONE", fsSelection=0x20 if bold else 0x01 if italic else 0x40, usWeightClass=700 if bold else 400)
@@ -301,10 +304,10 @@ def build(name, table, inter_path, out, italic=False, combos=True, bold=False):
     fb.save(out); print(out, len(glyphs), "glyphs")
 
 if __name__ == "__main__":
-    jobs = []
+    jobs = []; CAP = sys.argv[2] if len(sys.argv) > 2 else CAP; to = sys.argv[3] + "/" if len(sys.argv) > 3 else ""
     # Block Code: one character = one cell, no combined symbols, for terminals and Vim
     for name, table in (("Block Practice", SHAPES), ("Block Code", SHAPES)):
         for it in (False, True):
-            jobs.append((name, table, sys.argv[1], name.replace(" ", "") + ("-Italic" if it else "") + ".ttf", it, name != "Block Code"))
-        jobs.append((name, table, sys.argv[1], name.replace(" ", "") + "-Bold.ttf", False, name != "Block Code", True))
+            jobs.append((name, table, sys.argv[1], to + name.replace(" ", "") + ("-Italic" if it else "") + ".ttf", it, name != "Block Code"))
+        jobs.append((name, table, sys.argv[1], to + name.replace(" ", "") + "-Bold.ttf", False, name != "Block Code", True))
     with Pool(4) as pool: pool.starmap(build, jobs)
