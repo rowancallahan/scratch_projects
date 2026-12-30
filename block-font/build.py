@@ -1,5 +1,6 @@
 """Block alphabet: one sound per third-of-a-square cell, max 50 symbols. Usage: python3 build.py Inter-Regular.otf [capital mark] [outdir]"""
 import re, sys
+from math import cos, pi, sin
 from multiprocessing import Pool
 from fontTools.fontBuilder import FontBuilder
 from fontTools.ttLib import TTFont
@@ -79,6 +80,7 @@ set_shape(488, 550)   # nearly square: clearest small text for its space in stre
 WIDTHS = {}   # symbols that get their own width; empty = strictly monospace. Experiments only, see spacing.py
 STROKE = 72   # one thickness for every symbol
 CORNER = 85   # corner radius; 0 = square
+CORNERS = {}   # own radius for some shapes, by drawing; used by the open fonts
 
 def fillet(pts, radius):
     """Round the right-angle corners of a polyline; diagonal joints stay sharp."""
@@ -91,8 +93,11 @@ def fillet(pts, radius):
         u, v = (a[0] - p[0], a[1] - p[1]), (b[0] - p[0], b[1] - p[1])
         lu, lv = (u[0]**2 + u[1]**2) ** .5, (v[0]**2 + v[1]**2) ** .5
         if abs(u[0] * v[0] + u[1] * v[1]) > 1e-6 * lu * lv: out.append(p); continue
-        q = min(radius, lu / 2, lv / 2)
-        s, e = (p[0] + u[0] / lu * q, p[1] + u[1] / lu * q), (p[0] + v[0] / lv * q, p[1] + v[1] / lv * q)
+        qu, qv = (min(radius, lu / 2), min(radius, lv / 2)) if radius > 100 else (min(radius, lu / 2, lv / 2),) * 2
+        s, e = (p[0] + u[0] / lu * qu, p[1] + u[1] / lu * qu), (p[0] + v[0] / lv * qv, p[1] + v[1] / lv * qv)
+        if radius > 100:   # true quarter circle or ellipse, for fully curved letters
+            m = [s[i] + e[i] - p[i] for i in (0, 1)]
+            out += [tuple(m[i] + (s[i] - m[i]) * cos(a) + (e[i] - m[i]) * sin(a) for i in (0, 1)) for a in [j / 9 * pi / 2 for j in range(10)]]; continue
         out += [tuple((1-t)**2 * s[i] + 2*t*(1-t) * p[i] + t*t * e[i] for i in (0, 1)) for t in [j / 7 for j in range(8)]]
     return out + [out[0]] if closed else out
 
@@ -142,7 +147,7 @@ def draw(spec, rect, cap=False, italic=False, stroke=None):
     if cap and CAP == "side":
         x0, y0, x1, y1 = rect
         return draw(spec, (x0 + 92, y0, x1, y1), False, italic, stroke).union(box(x0 - 14, y0 - 60, x0 + 28, y1 + 60))
-    g = strokes(spec, rect, stroke or STROKE, CORNER)
+    g = strokes(spec, rect, stroke or STROKE, CORNERS.get(spec, CORNER))
     if cap: g = g.union(cap_mark())
     if italic: g = g.union(box(0, TOP + 38, W, TOP + 80))
     return g

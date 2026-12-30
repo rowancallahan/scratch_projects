@@ -30,27 +30,27 @@ QUESTIONS={"New: the ferry":["What did Tom miss, and by how much?","What was the
 "New: ants":["What does a scout leave on the way home?","Why does the best path get stronger?","What happens when the food runs out?"],
 "New: Python code":["Which shops are skipped?","What order is the result in?","What does the last line print?"]}
 ask={PASS[k]:v for k,v in QUESTIONS.items()}
-for fam in ("Serif","Sans"):
-    f=TTFont(f"classic/Dense{fam}.ttf"); f.flavor="woff2"; f.save("t.woff2")
-    css+=f"@font-face{{font-family:'Dense {fam}';src:url(data:font/woff2;base64,{base64.b64encode(open('t.woff2','rb').read()).decode()})}}\n"
+for fam in ("Curve","Color"):   # the open, curved shapes, plain and in three colours
+    f=TTFont(f"open_fonts/Block{fam}.ttf"); f.flavor="woff2"; f.save("t.woff2")
+    css+=f"@font-face{{font-family:'Block {fam}';src:url(data:font/woff2;base64,{base64.b64encode(open('t.woff2','rb').read()).decode()})}}\n"
 order=sorted(ns["SHAPES"],key=lambda k:(len(k),k))
 key="".join(f"<div class=k><b>{k}</b><span class=t>{k}</span></div>" for k in order)
 open("block-font-practice.html","w").write(f"""<!DOCTYPE html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Block font practice</title><meta name="claude:search" content="A practice page for an experimental reading font whose letters are tall, narrow and equal in size, with pairs such as th, ch and ee drawn as one symbol. It has sample passages with a reading timer, a word drill and a key to every symbol."><style>
 {css}
 :root{{color-scheme:light dark}}body{{font:16px/1.5 Inter,system-ui,sans-serif;max-width:980px;margin:auto;padding:24px 16px}}
-textarea{{width:100%;box-sizing:border-box;font:inherit;height:90px}}.t{{font-family:'Block Practice'}}
+textarea{{width:100%;box-sizing:border-box;font:inherit;height:90px}}.t{{font-family:var(--f,'Block Curve')}}
 #cols{{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:28px;margin:16px 0}}#cols div div{{line-height:1.3;font-size:var(--s);white-space:pre-wrap;overflow-wrap:anywhere}}
 #key{{display:grid;grid-template-columns:repeat(auto-fill,minmax(125px,1fr));gap:8px}}.k{{display:flex;justify-content:space-between;align-items:center;border:1px solid #8886;padding:6px 12px}}.k span{{font-size:32px;line-height:1.3}}
 #w{{font-size:72px;line-height:1.3}}input,select,button{{font:inherit}}h2{{font-size:18px;margin-top:32px}}</style>
-<h2>Read a sample</h2><p>Pick one font, read a passage you have not seen, and time it.</p>
+<p><label><b>Block version</b> <select onchange="document.body.style.setProperty('--f',this.value)"><option value="'Block Curve'">Block Curve (open shapes)<option value="'Block Color'">Block Color (same shapes, three colours)<option value="'Block Practice'">Block 1.5 (older shapes)</select></label></p><h2>Read a sample</h2><p>Pick one font, read a passage you have not seen, and time it.</p>
 <select id=p aria-label=Passage>{"".join(f'<option value="{html.escape(v)}">{k}' for k,v in PASS.items())}</select>
-<select id=v aria-label=Font><option value="">All<option value=0>Normal only<option value=1>Block only<option value=2>Times + combos only<option value=3>Narrow + combos only</select>
+<select id=v aria-label=Font><option value="">All<option value=0>Normal only<option value=1>Block only</select>
 <button id=g>Start timer</button> <span id=z></span><details><summary>Edit the text</summary><textarea id=i>{open('sample.txt').read().strip()}</textarea></details>
 <label>Size <input type=range id=s min=8 max=48 value=22> <output id=o></output></label>
-<div id=cols><div><b>Normal</b><div></div></div><div><b>Block</b><div class=t></div></div><div><b>Times + combos</b><div style="font-family:'Dense Serif'"></div></div><div><b>Narrow + combos</b><div style="font-family:'Dense Sans'"></div></div></div>
+<div id=cols><div><b>Normal</b><div></div></div><div><b>Block</b><div class=t></div></div></div>
 <div id=ask></div><h2>Drill: type the word shown</h2><button id=r>Reveal</button><div id=w class=t></div><input id=a autocomplete=off autocapitalize=off spellcheck=false aria-label="Your answer"> <span id=c></span>
 <h2>Key</h2><div id=key>{key}</div>
-<h2>Rules</h2><p>Mark inside c or g = soft (s, j). Line on the left = capital. Overline = italic.</p>
+<h2>Rules</h2><p>Mark inside c or g = soft (s, j). Line on the left = capital. Overline = italic in Block 1.5; the newer versions just slant.</p>
 <p>{"".join(f'<span style="display:inline-block;margin:0 24px 8px 0">{w}<br><span class=t style="font-size:30px;line-height:1.2">{w}</span></span>' for w in ["make","know","night","city","page","watch","what","would"])}</p><p>Capital: <span class=t style="font-size:32px">Then</span> &nbsp; Italic: <i class=t style="font-size:32px">then</i></p><p class=t style="font-size:32px;line-height:1.3">&quot;Don't stop!&quot; 10:45, why? (yes); a-b 3.14 &amp; $20</p>
 <script>
 const $=x=>document.getElementById(x),W="the and that have with this from they what were when your said there each which their time will about many then them these some would make like into look more write number people water call first down side been find long came part over such take only little work know place year back give most very after thing name good sentence great think help through much before line right mean same tell follow want show also around three small does another well large must even land here home read hand spell found still learn should world school keep never city last light thought head story left few while along might close seem next open begin life always those both paper together group often run ship phone rain quick jump zero".split(" ");
