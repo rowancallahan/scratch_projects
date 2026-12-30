@@ -40,9 +40,16 @@ PUNCT = {".": "#00028280", ",": "#028200", ":": "#00028280 #05078785", ";": "#02
 DIGITS = {"0": "200206286886826020 2266", "1": "264840 2060", "2": "06286886850080", "3": "0628688685648382602002",
   "4": "60680383", "5": "880805658482602002", "6": "8668280602206082846504", "7": "088820",
   "8": "280605246485866828 240302206082836424", "9": "0220608286682806042384",
+  "<": "770471", ">": "178411", "=": "0383 0585", "+": "0484 4246", "≤": "880582 0080", "≥": "088502 0080", "≠": "0383 0585 2167", "→": "0484 578451", "⇒": "0363 0565 488440",
   "?": "06286886854443 .41", "(": "68262260", ")": "28666220", "/": "0088"}
+# Private-use characters for the combined symbols, so Neovim can show one in a single cell.
+# Append only: nvim/blockfont.lua and saved configs rely on the order. Capitals are at +0x40.
+COMBO_ORDER = "th sh ch ph ng ck ee ea ai ay au oo oi oa ow ou".split()
+COMBO_BASE = 0xE400
+OPS = {"<=": "≤", ">=": "≥", "!=": "≠", "->": "→", "=>": "⇒"}
+WIDE = {"<=": "770372 0080", ">=": "178312 0080", "!=": "0383 0585 3157", "->": "0484 678461", "=>": "0373 0575 588450"}   # two cells wide
 COMBOS = [k for k in SHARED if len(k) == 2]
-assert len(SHAPES) == 26 + len(COMBOS)
+assert len(SHAPES) == 26 + len(COMBOS) and set(COMBO_ORDER) == set(COMBOS)
 assert len(SHAPES) + 2 <= 50, "symbol budget"
 norm = lambda spec: frozenset(min(st, "".join(re.findall("..", st)[::-1])) if st[0] != "." else st for st in spec.split())
 seen = {}
@@ -167,8 +174,24 @@ def features():
     rule(P("t"), "SIL", fwd=G("ch"), back=V)                     # watch
     rule(P("l"), "SIL", back=G("ou"), fwd=G("d"))                # would
     rule(P("l"), "SIL", back=G("a"), fwd=G("k"))                 # walk
+    g = lambda c: ("p" if c in PUNCT else "d") + f"{ord(c):04X}"
+    f.append("lookup OPS { " + " ".join(f"sub {g(o[0])} {g(o[1])} by {g(r)};" for o, r in OPS.items()) + " } OPS;"); order.append("OPS")
     f.append("feature ccmp { " + " ".join(f"lookup {n};" for n in order) + " } ccmp;")
     return "\n".join(f)
+
+def code_features():
+    """<= != -> and so on as ligatures that keep two full cells, the way terminals expect."""
+    g = lambda c: ("p" if c in PUNCT else "d") + f"{ord(c):04X}"
+    f = ["languagesystem DFLT dflt; languagesystem latn dflt;"]
+    f += [f"lookup W{i} {{ sub {g(o[1])} by wide{i}; }} W{i};" for i, o in enumerate(OPS)]
+    f.append("lookup SP { sub [" + " ".join(sorted({g(o[0]) for o in OPS})) + "] by spacer; } SP;")
+    # leave longer runs such as <=> === --> alone
+    f.append("feature calt {")
+    marks = "[" + " ".join(g(c) for c in "<>=!-") + "]"
+    for i, o in enumerate(OPS):
+        a, b = map(g, o)
+        f.append(f"lookup L{i} {{ ignore sub {marks} {a}' {b}; ignore sub {a}' {b} {marks}; sub {a}' lookup SP {b}' lookup W{i}; }} L{i};")
+    return "\n".join(f + ["} calt;"])
 
 def build(name, table, inter_path, out, italic=False, combos=True):
     style = "Italic" if italic else "Regular"
@@ -181,6 +204,7 @@ def build(name, table, inter_path, out, italic=False, combos=True):
         for up in (False, True):
             n = "u_" + b.upper() if up else "l_" + b
             add(n, to_glyph(draw(spec, CELL, up, italic, THIN.get(b))))
+            if len(b) == 2: cmap[COMBO_BASE + COMBO_ORDER.index(b) + 0x40 * up] = n
             if len(b) == 1:   # .sil marks silent letters for later use; drawn the same for now
                 cmap[ord(b.upper() if up else b)] = n
                 add(n + ".sil", to_glyph(draw(spec, CELL, up, italic)))
@@ -191,6 +215,9 @@ def build(name, table, inter_path, out, italic=False, combos=True):
     for ch, spec in DIGITS.items():   # digits keep cut corners, letters are curved
         n = f"d{ord(ch):04X}"
         add(n, to_glyph(draw(spec, CELL))); cmap[ord(ch)] = n
+    if not combos:   # Block Code: operator ligatures drawn across both cells
+        add("spacer", TTGlyphPen(None).glyph())
+        for i, spec in enumerate(WIDE.values()): add(f"wide{i}", to_glyph(strokes(spec, (SIDE - W, BOT, W - SIDE, TOP), STROKE)))
     # remaining symbols come from Inter (SIL OFL), fitted to the square
     src = TTFont(inter_path); gs, best = src.getGlyphSet(), src.getBestCmap()
     for cp in [*range(33, 127), *map(ord, "×÷°©®™€£¥§←→↑↓≤≥≠")]:
@@ -211,15 +238,15 @@ def build(name, table, inter_path, out, italic=False, combos=True):
     glyf = fb.font["glyf"]
     fb.setupHorizontalMetrics({n: (a, getattr(glyf[n], "xMin", 0)) for n, a in metrics.items()})
     fb.setupHorizontalHeader(ascent=890, descent=-210)
-    fb.setupNameTable(dict(familyName=name, styleName=style, uniqueFontIdentifier=f"{name}-{style}-0.7",
-        fullName=f"{name} {style}", psName=name.replace(" ", "") + "-" + style, version="Version 0.7",
+    fb.setupNameTable(dict(familyName=name, styleName=style, uniqueFontIdentifier=f"{name}-{style}-0.8",
+        fullName=f"{name} {style}", psName=name.replace(" ", "") + "-" + style, version="Version 0.8",
         licenseDescription="SIL Open Font License 1.1. Some symbols derived from Inter, (c) The Inter Project Authors."))
     fb.setupOS2(sTypoAscender=890, sTypoDescender=-210, sTypoLineGap=0, usWinAscent=890, usWinDescent=210,
                 sxHeight=TOP, sCapHeight=TOP, achVendID="NONE", fsSelection=0x01 if italic else 0x40)
     os2 = fb.font["OS/2"]; os2.panose.bFamilyType, os2.panose.bProportion = 2, 9
     fb.font["head"].macStyle = 2 if italic else 0
     fb.setupPost(isFixedPitch=1)
-    if combos: addOpenTypeFeaturesFromString(fb.font, features())
+    addOpenTypeFeaturesFromString(fb.font, features() if combos else code_features())
     os2.recalcUnicodeRanges(fb.font); os2.recalcCodePageRanges(fb.font)
     assert os2.ulCodePageRange1 & 1, "must register as Latin 1 (English)"
     fb.save(out); print(out, len(glyphs), "glyphs")

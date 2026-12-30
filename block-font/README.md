@@ -9,12 +9,17 @@ Every symbol is the same size and thickness and uses 2 to 4 lines. Mark inside c
 ![Reading sample](renders/1-reading.png)
 ![Words](renders/3-words.png)
 ![Small sizes](renders/2-sizes.png)
-![Competing shapes](renders/4-candidates.png)
+![Current designs](renders/6-proposals.png)
+![Python in Neovim](renders/9-nvim-python.png)
+![Book text in Neovim](renders/10-nvim-book.png)
 
 ## Use
 - `letter-duel.html`: download and open. Pick the easier word; copy the results code when done.
 - `block-font-practice.html`: download and open. Sample passages, reading timer, drill, key.
-- `BlockPractice.ttf` is for reading. `BlockCode.ttf` has no combined symbols, so columns line up in Vim and terminals.
+- `BlockPractice.ttf` is for reading. `BlockCode.ttf` is for terminals and Neovim.
+- Neovim 0.10+: set the terminal font to `Block Code` and copy `nvim/blockfont.lua` to `~/.config/nvim/plugin/`.
+  `th`, `sh`, `ee` and the other combos take one cell and split apart under the cursor. `:BlockToggle` switches it off.
+  `<=`, `!=`, `->` are also ordinary ligatures in the font, for terminals that support them.
 - Mac: double-click a `.ttf`, then Install. macOS cannot use it for menus and system text.
 - Safari: Settings > Advanced > Style sheet, pick `browser-practice.css`. Chrome: paste it into Stylus.
 
@@ -24,6 +29,7 @@ pip install fonttools shapely brotli uharfbuzz cmudict wordfreq
 python3 build.py Inter-Regular.otf
 python3 check.py Inter-Regular.otf   # shaping tests
 python3 page.py; python3 duel.py
+sh nvim/test.sh                      # needs nvim
 node tester_test.js; node duel_test.js; node renders.js   # need playwright
 ```
 `syllables/` holds an earlier stacked-syllable build. Its check needs its own fonts built first.
