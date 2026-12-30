@@ -59,7 +59,7 @@ BRACKET_SETS = {
   "B": {"(": "7836243270", "[": "78080070 3830", "{": "78585524535070 .14"},                # [ has a double wall, { has a dot
   "C": {"(": "#7816041270523456", "[": "#8808008081414787", "{": "#884835043340808161546787"},   # solid
   "D": {"(": "7857362523325170", "[": "#8808008081414787", "{": "#884835043340808161546787"}}   # round ( with solid [ and {
-HEAVY = 84   # brackets are also taller and narrower than letters, so ( is not < and [ is not c
+HEAVY = 112   # brackets are also taller and narrower than letters, so ( is not < and [ is not c
 def brackets(name):
     mirror = lambda spec: " ".join((st[0] if st[0] in "#." else "") + "".join(str(8 - int(p[0])) + p[1] for p in re.findall(r"\d\d", st)) for st in spec.split())
     return {c: v for o, spec in BRACKET_SETS[name].items() for c, v in ((o, spec), (dict(zip("([{", ")]}"))[o], mirror(spec)))}
@@ -238,8 +238,9 @@ def build(name, table, inter_path, out, italic=False, combos=True, bold=False):
         n = f"p{ord(ch):04X}"
         add(n, to_glyph(strokes(spec, CELL, 0))); cmap[ord(ch)] = n
     for ch, spec in BRACKETS.items():
+        e = .12 if ch in "{}" else .26   # braces are wider, so their point shows and { is not [
         n = f"b{ord(ch):04X}"
-        add(n, to_glyph(draw(spec, (W * .26, BOT - 70, W * .74, TOP + 70), stroke=HEAVY * m))); cmap[ord(ch)] = n
+        add(n, to_glyph(draw(spec, (W * e, BOT - 70, W * (1 - e), TOP + 70), stroke=HEAVY * m))); cmap[ord(ch)] = n
     for ch, spec in SYMBOLS.items():   # digits keep cut corners, letters are curved
         n = f"d{ord(ch):04X}"
         add(n, to_glyph(draw(spec, CELL, stroke=STROKE * m))); cmap[ord(ch)] = n
@@ -274,8 +275,8 @@ def build(name, table, inter_path, out, italic=False, combos=True, bold=False):
     glyf = fb.font["glyf"]
     fb.setupHorizontalMetrics({n: (a, getattr(glyf[n], "xMin", 0)) for n, a in metrics.items()})
     fb.setupHorizontalHeader(ascent=TOP + 100, descent=BOT - 100)
-    fb.setupNameTable(dict(familyName=name, styleName=style, uniqueFontIdentifier=f"{name}-{style}-1.1",
-        fullName=f"{name} {style}", psName=name.replace(" ", "") + "-" + style, version="Version 1.1",
+    fb.setupNameTable(dict(familyName=name, styleName=style, uniqueFontIdentifier=f"{name}-{style}-1.2",
+        fullName=f"{name} {style}", psName=name.replace(" ", "") + "-" + style, version="Version 1.2",
         licenseDescription="SIL Open Font License 1.1. Some symbols derived from Inter, (c) The Inter Project Authors. Numbers derived from Liberation Serif, (c) Google Corporation and Red Hat, Inc."))
     fb.setupOS2(sTypoAscender=TOP + 100, sTypoDescender=BOT - 100, sTypoLineGap=0, usWinAscent=TOP + 100, usWinDescent=100 - BOT,
                 sxHeight=TOP, sCapHeight=TOP, achVendID="NONE", fsSelection=0x20 if bold else 0x01 if italic else 0x40, usWeightClass=700 if bold else 400)

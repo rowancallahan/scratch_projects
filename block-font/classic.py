@@ -44,7 +44,16 @@ def bigger(font, chars, scale):
     for n, g in new.items():
         font["glyf"][n] = g; g.recalcBounds(font["glyf"]); font["hmtx"][n] = (font["hmtx"][n][0], g.xMin)
 
-def make(name, base, heavy, out, squeeze, gap, mono=False, combos=(), punct=1.0, extra=None, thicken=0):
+def embolden(font, heavy, chars, mono):
+    """Take these characters from the heaviest weight, so brackets and quotes always stand out from letters."""
+    gs, hc, cmap = heavy.getGlyphSet(), heavy.getBestCmap(), font.getBestCmap(); k = font["head"].unitsPerEm / heavy["head"].unitsPerEm
+    for ch in chars:
+        n, h = cmap[ord(ch)], hc[ord(ch)]; adv = round(gs[h].width * k)
+        assert not mono or adv == font["hmtx"][n][0], ch
+        path = pathops.Path(); gs[h].draw(TransformPen(path.getPen(glyphSet=gs), (k, 0, 0, k, 0, 0)))
+        pen = TTGlyphPen(None); path.draw(Cu2QuPen(pen, 1)); g = font["glyf"][n] = pen.glyph(); g.recalcBounds(font["glyf"]); font["hmtx"][n] = (adv, g.xMin)
+
+def make(name, base, heavy, out, squeeze, gap, mono=False, combos=(), punct=1.0, extra=None, thicken=0, strong=None):
     font, heavy = TTFont(base), TTFont(heavy); cmap = font.getBestCmap(); order = font.getGlyphOrder()[:]
     width = font["hmtx"][cmap[ord("a")]][0] if mono else None
     if extra:   # comparison signs and arrows are shipped in a separate file
@@ -55,6 +64,7 @@ def make(name, base, heavy, out, squeeze, gap, mono=False, combos=(), punct=1.0,
             n = f"x{ord(ch):04X}"; order.append(n); font["glyf"].glyphs[n] = pen.glyph(); font["glyf"][n].recalcBounds(font["glyf"]); font["hmtx"][n] = (width, font["glyf"][n].xMin)
             for t in font["cmap"].tables:
                 if t.isUnicode(): t.cmap[ord(ch)] = n
+    embolden(font, TTFont(strong), "()[]{}'\"`", mono)
     if punct != 1: bigger(font, ".,:;", punct)
     made = {}
     for c in combos:
@@ -95,6 +105,6 @@ def make(name, base, heavy, out, squeeze, gap, mono=False, combos=(), punct=1.0,
 if __name__ == "__main__":
     d, out = sys.argv[1:]; L = "/usr/share/fonts/truetype/liberation/LiberationSerif-"
     ALL = B.COMBO_ORDER + LONG
-    make("Dense Serif", L + "Regular.ttf", L + "Regular.ttf", f"{out}/DenseSerif.ttf", .7, .012, combos=ALL, punct=1.25, thicken=.024)
-    make("Dense Sans", f"{d}/roboto-condensed-latin-500-normal.ttf", f"{d}/roboto-condensed-latin-800-normal.ttf", f"{out}/DenseSans.ttf", .68, .03, combos=ALL, punct=1.2)
-    make("Dense Code", f"{d}/iosevka-latin-500-normal.ttf", f"{d}/iosevka-latin-900-normal.ttf", f"{out}/DenseCode.ttf", .6, .03, mono=True, combos=B.COMBO_ORDER, punct=1.3, extra=f"{d}/iosevka-extra-500-normal.ttf")
+    make("Dense Serif", L + "Regular.ttf", L + "Regular.ttf", f"{out}/DenseSerif.ttf", .7, .012, combos=ALL, punct=1.25, thicken=.024, strong=L + "Bold.ttf")
+    make("Dense Sans", f"{d}/roboto-condensed-latin-500-normal.ttf", f"{d}/roboto-condensed-latin-800-normal.ttf", f"{out}/DenseSans.ttf", .68, .03, combos=ALL, punct=1.2, strong=f"{d}/roboto-condensed-latin-900-normal.ttf")
+    make("Dense Code", f"{d}/iosevka-latin-500-normal.ttf", f"{d}/iosevka-latin-900-normal.ttf", f"{out}/DenseCode.ttf", .6, .03, mono=True, combos=B.COMBO_ORDER, punct=1.3, extra=f"{d}/iosevka-extra-500-normal.ttf", strong=f"{d}/iosevka-latin-900-normal.ttf")
