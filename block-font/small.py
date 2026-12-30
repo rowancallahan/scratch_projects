@@ -5,7 +5,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 import build as B
 inter, out = sys.argv[1:]
-O = {"ng": {"now": "00088088 8040", "A": "00088088", "B": "00088880 8040", "C": "00088880 .42"},
+O = {"ng": {"now": "00088088 8040", "A": "00088088", "B": "00088880 8040", "C": "00088880 .42", "D": "00088088 .21"},
      "oo": {"now": "0800303808 5850808858", "A": "0008808800", "B": "0800808808 0484", "C": "0800808808 .24 .64", "D": "0800808808 4840"},
      "ea": {"now": "003858 3058 5880 1383 0030", "A": "004880 0383", "B": "004880 0383 0080", "C": "10187870 0484"}}
 def picture(spec, k, blur):
@@ -25,7 +25,8 @@ words = {"ng": "long song bringing strong things", "oo": "look too soon, a good 
 for sym, opts in O.items():
     h += f"<h2>{sym}</h2>"
     for name, spec in opts.items():
-        B.SHAPES.clear(); B.SHAPES.update(keep); B.THIN.clear(); B.THIN.update(thin); if (sym, name) == ("oo", "D"): B.SHAPES["oi"] = B.SHAPES["ng"] + " .44"   # D is the shape of oi, which would be dropped; placeholder so the font still builds
+        B.SHAPES.clear(); B.SHAPES.update(keep); B.THIN.clear(); B.THIN.update(thin)
+        if (sym, name) == ("oo", "D"): B.SHAPES["oi"] = B.SHAPES["ng"] + " .44"   # D is the shape of oi, which would be dropped; placeholder so the font still builds
         t = thin.get(sym, B.STROKE) if name == "now" else B.STROKE
         r = [nearest(sym, spec, t, b) for b in BL]; print(f"{sym} {name:4}" + "".join(f"  blur {b}: {100 * d / T[b]:4.0f} nearest {k}" for b, (d, k) in zip(BL, r)))
         B.SHAPES[sym] = spec; B.THIN[sym] = t; f = f"S{sym}{name}"; B.build(f, B.SHAPES, inter, f"{out}/{f}.ttf")
