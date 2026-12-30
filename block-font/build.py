@@ -76,6 +76,7 @@ def set_shape(width, height):
     W, SIDE, BOT, TOP = width, 30, 340 - height // 2, 340 + height // 2
     CELL = (SIDE, BOT, W - SIDE, TOP)
 set_shape(488, 550)   # nearly square: clearest small text for its space in stretch.py, and the reader's pick
+WIDTHS = {}   # symbols that get their own width; empty = strictly monospace. Experiments only, see spacing.py
 STROKE = 72   # one thickness for every symbol
 CORNER = 85   # corner radius; 0 = square
 
@@ -236,19 +237,20 @@ def build(name, table, inter_path, out, italic=False, combos=True, bold=False):
     m = 1.35 if bold else 1
     style = "Bold" if bold else "Italic" if italic else "Regular"
     glyphs, metrics, cmap = {}, {}, {}
-    def add(n, g):
+    def add(n, g, width=None):
         assert n not in glyphs, n
-        glyphs[n], metrics[n] = g, W                             # strictly monospace
+        glyphs[n], metrics[n] = g, width or W
     add(".notdef", to_glyph(box(*CELL).difference(box(80, BOT + 50, W - 80, TOP - 50))))
     for b, spec in table.items():
+        own = WIDTHS.get(b, W); cell = (SIDE, BOT, own - SIDE, TOP)
         for up in (False, True):
             n = "u_" + b.upper() if up else "l_" + b
-            add(n, to_glyph(draw(spec, CELL, up, italic, THIN.get(b, STROKE) * m)))
+            add(n, to_glyph(draw(spec, cell, up, italic, THIN.get(b, STROKE) * m)), own)
             if len(b) == 2: cmap[COMBO_BASE + COMBO_ORDER.index(b) + 0x40 * up] = n
             if len(b) == 1:   # .sil marks silent letters for later use; drawn the same for now
                 cmap[ord(b.upper() if up else b)] = n
-                add(n + ".sil", to_glyph(draw(spec, CELL, up, italic, STROKE * m)))
-            if b in "cg": add(n + ".soft", to_glyph(draw(spec + SOFT[spec], CELL, up, italic, STROKE * m)))
+                add(n + ".sil", to_glyph(draw(spec, cell, up, italic, STROKE * m)), own)
+            if b in "cg": add(n + ".soft", to_glyph(draw(spec + SOFT[spec], cell, up, italic, STROKE * m)), own)
     for ch, spec in PUNCT.items():
         n = f"p{ord(ch):04X}"
         add(n, to_glyph(strokes(spec, CELL, 0))); cmap[ord(ch)] = n
@@ -283,7 +285,7 @@ def build(name, table, inter_path, out, italic=False, combos=True, bold=False):
         pen = TTGlyphPen(None)
         gs[best[cp]].draw(TransformPen(Cu2QuPen(pen, 1, reverse_direction=True), (sx, 0, 0, sy, dx, dy)))
         add(f"uni{cp:04X}", pen.glyph()); cmap[cp] = f"uni{cp:04X}"
-    add("space", TTGlyphPen(None).glyph()); cmap[32] = cmap[0xA0] = "space"
+    add("space", TTGlyphPen(None).glyph(), WIDTHS.get(" ")); cmap[32] = cmap[0xA0] = "space"
     assert all(c in cmap for c in range(32, 127))
     fb = FontBuilder(1000, isTTF=True)
     fb.setupGlyphOrder(list(glyphs)); fb.setupCharacterMap(cmap); fb.setupGlyf(glyphs)
@@ -295,9 +297,9 @@ def build(name, table, inter_path, out, italic=False, combos=True, bold=False):
         licenseDescription="SIL Open Font License 1.1. Some symbols derived from Inter, (c) The Inter Project Authors. Numbers derived from Liberation Serif, (c) Google Corporation and Red Hat, Inc."))
     fb.setupOS2(sTypoAscender=TOP + 100, sTypoDescender=BOT - 100, sTypoLineGap=0, usWinAscent=TOP + 100, usWinDescent=100 - BOT,
                 sxHeight=TOP, sCapHeight=TOP, achVendID="NONE", fsSelection=0x20 if bold else 0x01 if italic else 0x40, usWeightClass=700 if bold else 400)
-    os2 = fb.font["OS/2"]; os2.panose.bFamilyType, os2.panose.bProportion = 2, 9
+    os2 = fb.font["OS/2"]; os2.panose.bFamilyType, os2.panose.bProportion = 2, 0 if WIDTHS else 9
     fb.font["head"].macStyle = 1 if bold else 2 if italic else 0
-    fb.setupPost(isFixedPitch=1)
+    fb.setupPost(isFixedPitch=0 if WIDTHS else 1)
     addOpenTypeFeaturesFromString(fb.font, features() if combos else code_features())
     os2.recalcUnicodeRanges(fb.font); os2.recalcCodePageRanges(fb.font)
     assert os2.ulCodePageRange1 & 1, "must register as Latin 1 (English)"
