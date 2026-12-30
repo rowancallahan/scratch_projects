@@ -11,6 +11,7 @@ from fontTools.feaLib.builder import addOpenTypeFeaturesFromString
 from shapely.geometry import LineString, Point, Polygon, box
 from shapely.geometry.polygon import orient
 from shapely.ops import unary_union
+from shapely.affinity import rotate, translate
 
 # Strokes on a 0..8 grid: digit pairs are x,y (y up). Space = pen lift, "." = dot, "#" = filled shape.
 SHARED = dict(c="88080080", h="0800 058580", i="4440 .47", l="080080", m="00088880 4840",
@@ -20,7 +21,7 @@ SHARED = dict(c="88080080", h="0800 058580", i="4440 .47", l="080080", m="000888
   th="0800 4840 8880 0484", sh="88058300 .71", ch="88080080 4843", ph="0008888404 .62", ng="00088088 8040", ck="0800 880480 .74",
   # vowel pairs, still being chosen
   ee="0888 0484 0080", ea="003858 3058 5880 1383 0030", ai="002850 8880", ay="080454 8820", au="08008088 0484",
-  oo="0800303808 5850808858", oi="0800808808 4840", oa="0800606808 0464 6080", ow="0800808808 4044", ou="06008086 0888")
+  oo="0800303808 5850808858", oi="0800808808 4840", oa="0800606808 0464 6080", ow="0800808808 4044", ou="08008088 0585 .42")
 SHAPES = dict(SHARED, a="00088880 0484", b="0800808505", d="8880000585", e="88080080 0474",
   f="880800 0474", g="8808008084", k="0800 880480", p="0008888404", z="08880080")
 def lines(spec):
@@ -33,16 +34,14 @@ for k, v in SHAPES.items(): assert k in THIN or lines(v) in LINES, (k, lines(v))
 # added inside c and g when they sound like s and j
 SOFT = {SHAPES["c"]: " 3553", SHAPES["g"]: " .45"}
 # Punctuation: round, large and centred in the line. "@xyr" = disc of radius r*17, "#" = filled polygon.
-PUNCT = {".": "@446", ",": "@466 #666341213346", ":": "@465 @425", ";": "@475 @435 #636240203243",
-  "!": "#28685333 @415", "-": "#04058584", "–": "#04058584", "—": "#04058584", "_": "#00018180",
-  "'": "@475 #676644243547", "’": "@475 #676644243547", "‘": "@475 #272644645547", '"': "#083805 #588855", "”": "#083805 #588855",
-  "“": "#083835 #588885", "•": "@447", "…": "@142 @442 @742"}
-# Digits have cut corners so 0/o, 1/i, 2/z and 5/s stay distinct from the square letters.
-DIGITS = {"0": "200206286886826020 2266", "1": "264840 2060", "2": "06286886850080", "3": "0628688685648382602002",
-  "4": "60680383", "5": "880805658482602002", "6": "8668280602206082846504", "7": "088820",
-  "8": "280605246485866828 240302206082836424", "9": "0220608286682806042384",
-  "<": "860482", ">": "068402", "=": "0383 0585", "+": "0484 4246", "≤": "870583 0282", "≥": "078503 0282", "≠": "0383 0585 2266", "→": "0484 568452", "⇒": "0363 0565 468442",
-  "?": "06286886854443 .41", "/": "0088"}
+# "~xyr" = comma with a curved tail, "^xyr" = the same turned upside down.
+PUNCT = {".": "@445", ",": "~455", ":": "@454 @424", ";": "@464 ~434", "!": "#28685333 @414",
+  "'": "~474", "’": "~474", "‘": "^464", '"': "~273 ~673", "”": "~273 ~673", "“": "^263 ^663", "•": "@447", "…": "@142 @442 @742"}
+# Line-drawn symbols. Numbers are ordinary Times-style figures (Liberation Serif), a little taller, see build().
+SYMBOLS = {"<": "860482", ">": "068402", "=": "0383 0585", "+": "0484 4246", "-": "2464", "–": "1474", "—": "0484", "_": "0080",
+  "≤": "870583 0282", "≥": "078503 0282", "≠": "0383 0585 2266", "→": "0484 568452", "⇒": "0363 0565 468442", "?": "06286886854443 .41", "/": "0088"}
+DIGIT_HEIGHT = 640
+SERIF = "/usr/share/fonts/truetype/liberation/LiberationSerif-%s.ttf"
 # Private-use characters for the combined symbols, so Neovim can show one in a single cell.
 # Append only: nvim/blockfont.lua and saved configs rely on the order. Capitals are at +0x40.
 COMBO_ORDER = "th sh ch ph ng ck ee ea ai ay au oo oi oa ow ou".split()
@@ -64,14 +63,18 @@ HEAVY = 78
 def brackets(name):
     mirror = lambda spec: " ".join((st[0] if st[0] in "#." else "") + "".join(str(8 - int(p[0])) + p[1] for p in re.findall(r"\d\d", st)) for st in spec.split())
     return {c: v for o, spec in BRACKET_SETS[name].items() for c, v in ((o, spec), (dict(zip("([{", ")]}"))[o], mirror(spec)))}
-BRACKETS = brackets("D")
-for table in (SHAPES, DIGITS):
+BRACKETS = brackets("A")
+for table in (SHAPES, SYMBOLS):
     for letter, spec in table.items():
         assert seen.setdefault(norm(spec), letter) == letter, f"{letter} reuses the shape of {seen[norm(spec)]}"
 
 VOWELS = [*"aeiouy", "ee", "ea", "ai", "ay", "au", "oo", "oi", "oa", "ow", "ou"]
-W, SIDE, BOT, TOP = 333, 30, -110, 790   # a third of a square wide, so three letters fill one square
-CELL = (SIDE, BOT, W - SIDE, TOP)
+def set_shape(width, height):
+    """Cell size. Everything else, including line height, follows from it."""
+    global W, SIDE, BOT, TOP, CELL
+    W, SIDE, BOT, TOP = width, 30, 340 - height // 2, 340 + height // 2
+    CELL = (SIDE, BOT, W - SIDE, TOP)
+set_shape(333, 900)   # a third of a square wide, so three letters fill one square
 STROKE = 56   # one thickness for every symbol
 CORNER = 85   # corner radius; 0 = square
 
@@ -100,6 +103,13 @@ def strokes(spec, rect, s, corner=0):
     for st in spec.split():
         if st[0] == "#":
             parts.append(Polygon([(fx(st[k], 0), fy(st[k + 1], 0)) for k in range(1, len(st), 2)])); continue
+        if st[0] in "~^":
+            x, y, rad = fx(st[1], 0), fy(st[2], 0), int(st[3]) * 17
+            path = [((1-t)**2 * .3 + 2*t*(1-t) * 1.15 - t*t * .75, -2*t*(1-t) * 1.1 - t*t * 2.5, .7 * (1-t) + .1) for t in [i / 12 for i in range(13)]]
+            discs = [Point(px * rad, py * rad).buffer(pr * rad, 8) for px, py, pr in path]
+            tail = unary_union([unary_union(p).convex_hull for p in zip(discs, discs[1:])] + [Point(0, 0).buffer(rad, 10)])
+            if st[0] == "^": tail = rotate(tail, 180, origin=(0, 0))
+            parts.append(translate(tail, x, y)); continue
         if st[0] == "@":
             parts.append(Point(fx(st[1], 0), fy(st[2], 0)).buffer(int(st[3]) * 17, 10)); continue
         if st[0] == ".":
@@ -116,8 +126,8 @@ def strokes(spec, rect, s, corner=0):
 
 def draw(spec, rect, cap=False, italic=False, stroke=None):
     g = strokes(spec, rect, stroke or STROKE, CORNER)
-    if cap: g = g.union(box(SIDE, -190, W - SIDE, -148))
-    if italic: g = g.union(box(0, 828, W, 870))
+    if cap: g = g.union(box(SIDE, BOT - 80, W - SIDE, BOT - 38))
+    if italic: g = g.union(box(0, TOP + 38, W, TOP + 80))
     return g
 
 def to_glyph(geom):
@@ -214,7 +224,7 @@ def build(name, table, inter_path, out, italic=False, combos=True, bold=False):
     def add(n, g):
         assert n not in glyphs, n
         glyphs[n], metrics[n] = g, W                             # strictly monospace
-    add(".notdef", to_glyph(box(*CELL).difference(box(80, -60, W - 80, 740))))
+    add(".notdef", to_glyph(box(*CELL).difference(box(80, BOT + 50, W - 80, TOP - 50))))
     for b, spec in table.items():
         for up in (False, True):
             n = "u_" + b.upper() if up else "l_" + b
@@ -230,12 +240,20 @@ def build(name, table, inter_path, out, italic=False, combos=True, bold=False):
     for ch, spec in BRACKETS.items():
         n = f"b{ord(ch):04X}"
         add(n, to_glyph(draw(spec, CELL, stroke=HEAVY * m))); cmap[ord(ch)] = n
-    for ch, spec in DIGITS.items():   # digits keep cut corners, letters are curved
+    for ch, spec in SYMBOLS.items():   # digits keep cut corners, letters are curved
         n = f"d{ord(ch):04X}"
         add(n, to_glyph(draw(spec, CELL, stroke=STROKE * m))); cmap[ord(ch)] = n
     if not combos:   # Block Code: operator ligatures drawn across both cells
         add("spacer", TTGlyphPen(None).glyph())
         for i, spec in enumerate(WIDE.values()): add(f"wide{i}", to_glyph(strokes(spec, (SIDE - W, BOT, W - SIDE, TOP), STROKE * m)))
+    serif = TTFont(SERIF % ("Bold" if bold else "Regular")); ss, sb = serif.getGlyphSet(), serif.getBestCmap()
+    for ch in "0123456789":   # same scale for all ten, so they line up
+        g, up = sb[ord(ch)], serif["head"].unitsPerEm
+        bp = BoundsPen(ss); ss[g].draw(bp); widest = .47 * up
+        sx, sy = (W - 24) / widest, DIGIT_HEIGHT / (.676 * up)
+        pen = TTGlyphPen(None)
+        ss[g].draw(TransformPen(pen, (sx, 0, 0, sy, W / 2 - (bp.bounds[0] + bp.bounds[2]) / 2 * sx, (TOP + BOT) / 2 - .338 * up * sy)))
+        add(f"n{ch}", pen.glyph()); cmap[ord(ch)] = f"n{ch}"
     # remaining symbols come from Inter (SIL OFL), fitted to the square
     src = TTFont(inter_path); gs, best = src.getGlyphSet(), src.getBestCmap()
     for cp in [*range(33, 127), *map(ord, "×÷°©®™€£¥§←→↑↓≤≥≠")]:
@@ -255,11 +273,11 @@ def build(name, table, inter_path, out, italic=False, combos=True, bold=False):
     fb.setupGlyphOrder(list(glyphs)); fb.setupCharacterMap(cmap); fb.setupGlyf(glyphs)
     glyf = fb.font["glyf"]
     fb.setupHorizontalMetrics({n: (a, getattr(glyf[n], "xMin", 0)) for n, a in metrics.items()})
-    fb.setupHorizontalHeader(ascent=890, descent=-210)
-    fb.setupNameTable(dict(familyName=name, styleName=style, uniqueFontIdentifier=f"{name}-{style}-0.9",
-        fullName=f"{name} {style}", psName=name.replace(" ", "") + "-" + style, version="Version 0.9",
-        licenseDescription="SIL Open Font License 1.1. Some symbols derived from Inter, (c) The Inter Project Authors."))
-    fb.setupOS2(sTypoAscender=890, sTypoDescender=-210, sTypoLineGap=0, usWinAscent=890, usWinDescent=210,
+    fb.setupHorizontalHeader(ascent=TOP + 100, descent=BOT - 100)
+    fb.setupNameTable(dict(familyName=name, styleName=style, uniqueFontIdentifier=f"{name}-{style}-1.0",
+        fullName=f"{name} {style}", psName=name.replace(" ", "") + "-" + style, version="Version 1.0",
+        licenseDescription="SIL Open Font License 1.1. Some symbols derived from Inter, (c) The Inter Project Authors. Numbers derived from Liberation Serif, (c) Google Corporation and Red Hat, Inc."))
+    fb.setupOS2(sTypoAscender=TOP + 100, sTypoDescender=BOT - 100, sTypoLineGap=0, usWinAscent=TOP + 100, usWinDescent=100 - BOT,
                 sxHeight=TOP, sCapHeight=TOP, achVendID="NONE", fsSelection=0x20 if bold else 0x01 if italic else 0x40, usWeightClass=700 if bold else 400)
     os2 = fb.font["OS/2"]; os2.panose.bFamilyType, os2.panose.bProportion = 2, 9
     fb.font["head"].macStyle = 1 if bold else 2 if italic else 0

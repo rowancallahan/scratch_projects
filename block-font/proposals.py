@@ -18,7 +18,7 @@ LATER = [("er", "h er", ["88080080 404484", "8885 88080080 0444"]), ("or", "w or
 def key():
     ks = sorted(T, key=lambda k: (len(k), k))
     one = lambda k: f'<div class=k><b>{k}</b><svg height="78" viewBox="0 0 333 900" fill-rule="evenodd"><path d="{path(T[k], B.THIN.get(k, B.STROKE))}"/></svg></div>'
-    ops = "".join(f'<div class=k><b>{o.replace("<", "&lt;")}</b><svg height="78" viewBox="0 0 333 900" fill-rule="evenodd"><path d="{path(B.DIGITS[r], B.STROKE)}"/></svg></div>' for o, r in B.OPS.items())
+    ops = "".join(f'<div class=k><b>{o.replace("<", "&lt;")}</b><svg height="78" viewBox="0 0 333 900" fill-rule="evenodd"><path d="{path(B.SYMBOLS[r], B.STROKE)}"/></svg></div>' for o, r in B.OPS.items())
     return f"<h2>Letters</h2><div class=y>{''.join(map(one, ks[:26]))}</div><h2>Combos in the font now</h2><div class=y>{''.join(map(one, ks[26:]))}</div><h2>Code symbols</h2><div class=y>{ops}</div>"
 def cards(rows, s=56):
     h = ""

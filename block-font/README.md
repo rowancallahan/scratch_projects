@@ -34,4 +34,6 @@ node tester_test.js; node duel_test.js; node renders.js   # need playwright
 ```
 `syllables/` holds an earlier stacked-syllable build. Its check needs its own fonts built first.
 
-Some symbols derive from Inter (SIL Open Font License 1.1, see `LICENSE-Inter-OFL.txt`); the fonts are under the same licence.
+`stretch.py` compares letter proportions at equal space per letter using a blur model; `renders/13-stretch.png` shows them.
+
+Numbers derive from Liberation Serif (OFL, see `LICENSE-Liberation-OFL.txt`). Some symbols derive from Inter (SIL Open Font License 1.1, see `LICENSE-Inter-OFL.txt`); the fonts are under the same licence.
