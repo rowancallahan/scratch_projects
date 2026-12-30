@@ -1,0 +1,38 @@
+<!DOCTYPE html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Same space, which reads best?</title>
+<style>/*FONTS*/
+:root{color-scheme:light}*{box-sizing:border-box}body{margin:0;padding:20px 16px 60px;background:#f1f1ee;color:#161616;font:16px/1.45 system-ui,sans-serif}main{max-width:1080px;margin:auto}h1{font-size:24px;margin:0 0 4px}p{margin:4px 0 12px;max-width:70ch}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.bar button{font:inherit;padding:8px 13px;border:1px solid #888;border-radius:8px;background:#fff;color:#161616;cursor:pointer}.bar button.on{background:#161616;color:#fff}button:disabled{opacity:.4}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:18px 16px}.card{border:0;background:none;padding:0;text-align:left;cursor:pointer;color:inherit;font:inherit}.card small{display:flex;gap:8px;align-items:center;height:28px;font-size:15px}.n{min-width:26px;height:26px;border-radius:13px;border:1px solid #888;display:grid;place-items:center;font-weight:600}.ranked .n{background:#0b6b3a;color:#fff;border-color:#0b6b3a}
+.box{box-sizing:content-box;width:320px;padding:5px;background:#fff;color:#000;outline:1px solid #bbb}.ranked .box{outline:2px solid #0b6b3a}.card:focus-visible .box{outline:3px solid #1a56c4}
+#note{font:inherit;width:100%;max-width:640px;padding:9px;border:1px solid #888;border-radius:8px;margin-top:18px}table{border-collapse:collapse;margin-top:10px;background:#fff}td,th{border:1px solid #ccc;padding:5px 10px;text-align:left}#tw{overflow-x:auto}#save.bad{color:#b00020;font-weight:600}</style>
+<main><h1>Same space, which reads best?</h1><p>Every box is the same size and holds the same amount of text. Tap the boxes in order, easiest to read first. Tap again to undo. Rank as many as you like; the rest count as tied for last.</p>
+<div class=bar id=dens></div><div id=grid></div><input id=note maxlength=300 placeholder="Optional: what made one easier or harder?">
+<div class=bar><button id=next disabled>Save and go denser</button><button id=names>Show font names</button><button id=again>New texts</button></div><p id=save role=status></p><h2>Results</h2><div id=tw></div></main>
+<script>
+const FONTS=/*DATA*/,TEXTS=/*TEXTS*/,SIZES=[17,14,12,10,8],LABEL=["Roomy","Book","Small","Tiny","Smallest"],CH=300,W=320,$=i=>document.getElementById(i);
+let db=null,ready=false,failed="",waiting=0,level=0,order=[],cards=[],names=false,log=[];
+const shuffle=a=>{a=[...a];for(let i=a.length;i-->1;){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+const cut=t=>t.slice(0,t.lastIndexOf(" ",CH)).replace(/[,;:.]?$/,".");
+const H=l=>Math.round(CH*FONTS[0].em*1.15*SIZES[l]**2*1.08/W);
+function fit(el,f,h){const need=(s,r)=>{el.style.font=`${s}px/${r} "${f.id}"`;return el.getBoundingClientRect().height-10};let lo=2,hi=40;el.style.height="auto";// smallest line gap may shrink 5% so no font loses out by a leftover line
+  for(let i=0;i<14;i++){const m=(lo+hi)/2;if(need(m,f.line*.95)<=h)lo=m;else hi=m}
+  const lines=Math.round(need(lo,f.line*.95)/(lo*f.line*.95));const r=h/(lines*lo);need(lo,r);el.style.height=h+"px";return lo}
+function status(){$("save").className=failed||(ready&&!db)?"bad":"";$("save").textContent=failed?`Not saved: ${failed}. Tell Claude your ranking in the chat.`:!ready?"":!db?"Saving is not available here. Tell Claude your ranking in the chat.":waiting?"Saving…":"Saved rankings: "+log.length}
+function marks(){cards.forEach(c=>{const i=order.indexOf(c.f.id);c.el.className="card"+(i<0?"":" ranked");c.el.setAttribute("aria-pressed",i>=0);c.n.textContent=i<0?"":i+1;c.name.textContent=names?c.f.name:""});$("next").disabled=!order.length;$("names").textContent=names?"Hide font names":"Show font names"}
+function draw(){order=[];cards=[];$("note").value="";$("grid").replaceChildren();const T=shuffle(TEXTS);const h=H(level);
+  shuffle(FONTS).forEach((f,i)=>{const el=document.createElement("button"),s=document.createElement("small"),n=document.createElement("span"),name=document.createElement("span"),b=document.createElement("div");el.type="button";n.className="n";b.className="box";b.textContent=cut(T[i]);s.append(n,name);el.append(s,b);$("grid").append(el);
+    const size=fit(b,f,h);cards.push({f,el,n,name,size,text:TEXTS.indexOf(T[i])});el.onclick=()=>{const k=order.indexOf(f.id);k<0?order.push(f.id):order.splice(k,1);marks()}});
+  [...$("dens").children].forEach((b,i)=>b.className=i===level?"on":"");$("next").textContent=level<SIZES.length-1?"Save and go denser":"Save and start again";marks()}
+function points(d){const n=FONTS.length,tie=(n+d.order.length+1)/2;return Object.fromEntries(FONTS.map(f=>{const i=d.order.indexOf(f.id);return[f.id,i<0?tie:i+1]}))}
+function results(){if(!log.length){$("tw").textContent="Average place for each font appears here after your first save.";return}
+  const rows=FONTS.map(f=>{const at=SIZES.map((_,l)=>{const g=log.filter(d=>d.level===l).map(d=>points(d)[f.id]);return g.length?g.reduce((a,b)=>a+b)/g.length:null}),ok=at.filter(x=>x!==null);return{f,at,all:ok.reduce((a,b)=>a+b,0)/ok.length}}).sort((a,b)=>a.all-b.all);
+  $("tw").innerHTML=`<table><tr><th>Average place (1 = best)<th>All${LABEL.map(l=>`<th>${l}`).join("")}</tr>${rows.map(r=>`<tr><td>${r.f.name}<td>${r.all.toFixed(1)}${r.at.map(x=>`<td>${x===null?"":x.toFixed(1)}`).join("")}`).join("")}</table>`}
+LABEL.forEach((l,i)=>{const b=document.createElement("button");b.textContent=l;b.onclick=()=>{level=i;draw()};$("dens").append(b)});
+$("names").onclick=()=>{names=!names;marks()};$("again").onclick=draw;
+$("next").onclick=()=>{const d={level,timesPx:SIZES[level],order:[...order],sizes:Object.fromEntries(cards.map(c=>[c.f.id,+c.size.toFixed(2)])),texts:Object.fromEntries(cards.map(c=>[c.f.id,c.text])),named:names,note:$("note").value.trim(),dpr:devicePixelRatio,at:Date.now()};log.push(d);
+  if(db){waiting++;db.doc("rankings/"+d.at+"-"+Math.random().toString(36).slice(2,8)).set(d).catch(e=>{failed=e.code||String(e)}).finally(()=>{waiting--;status()})}
+  level=(level+1)%SIZES.length;draw();results();status();scrollTo(0,0)};
+(async()=>{await Promise.all(FONTS.map(f=>document.fonts.load(`20px "${f.id}"`)));draw();results();const late=new Promise(r=>setTimeout(r,8000,"late"));
+  if(self.claude?.use){const got=await Promise.race([claude.use("db"),late]);if(got&&got!=="late"){db=got;const s=await Promise.race([db.collection("rankings").limit(1000).get(),late]);if(s==="late")failed="earlier rankings did not load";else log=[...s.docs.map(d=>d.data()),...log]}}
+  ready=true;results();status()})();
+</script></html>
