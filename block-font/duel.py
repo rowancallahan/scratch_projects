@@ -3,6 +3,7 @@ import json, uharfbuzz as hb
 from wordfreq import top_n_list
 import build as B
 T = B.SHAPES
+B.set_shape(333, 900); B.STROKE = 56; B.THIN = {"oo": 36, "ea": 36, "oa": 50}   # round 3 was drawn at the earlier, taller size
 # In the order they are introduced. THIN shapes need a finer line to fit; they and the word signs may exceed the line limit.
 CAND = {
   "the": ["0800 4840 0484 4888 4080", "0888 4840 4484 4080"],

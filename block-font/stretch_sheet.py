@@ -3,7 +3,7 @@ import base64, sys
 import build as B
 inter, out = sys.argv[1:]
 T = "I counted 1,250 pounds and left the house. The street was quiet, each window dark, and the bread shop had not opened yet. She said to wait by the bridge at 10:45, but no one was there."
-OPTS = [("1", 333, 900, 56, "current"), ("2", 333, 900, 72, "current, thicker"), ("3", 386, 750, 68, "a little shorter"), ("4", 431, 650, 68, "shorter and wider"), ("5", 488, 550, 72, "nearly square, best blur score")]
+OPTS = [("1", 333, 900, 56, "earlier shape"), ("2", 333, 900, 72, "earlier shape, thicker"), ("3", 386, 750, 68, "a little shorter"), ("4", 431, 650, 68, "shorter and wider"), ("5", 488, 550, 72, "nearly square, best blur score")]
 css = h = ""
 for n, w, ht, stroke, label in OPTS:
     B.set_shape(w, ht); B.STROKE = stroke; B.HEAVY = stroke * 1.4; B.DIGIT_HEIGHT = min(ht, 640)

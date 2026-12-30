@@ -1,6 +1,7 @@
 -- Block Code combos for Neovim 0.10+. Put this file in ~/.config/nvim/plugin/ and set your terminal font to "Block Code".
 -- th, sh, ee, <= ... are shown as one symbol in one cell and split apart under the cursor. The file itself never changes.
--- :BlockToggle turns it on and off. Set vim.g.blockfont_ops = false to leave operators to the terminal's own ligatures.
+-- Stray spaces at line ends and tabs are marked too; set vim.g.blockfont_spaces = false to keep your own listchars.
+-- Works with the Block Code and Dense Code fonts. :BlockToggle turns it on and off. Set vim.g.blockfont_ops = false to leave operators to the terminal's own ligatures.
 local api, fn = vim.api, vim.fn
 local ns = api.nvim_create_namespace('blockfont')
 local M = { on = true }
@@ -92,6 +93,7 @@ end
 local function setup_window()
   if not active(api.nvim_get_current_buf()) then return end
   vim.wo.conceallevel, vim.wo.concealcursor = 2, 'nc'   -- normal mode splits one symbol; insert mode splits the whole line
+  if vim.g.blockfont_spaces ~= false then vim.wo.list = true; vim.opt_local.listchars = { tab = '→ ', trail = '␣', nbsp = '␣' } end
   draw()
 end
 

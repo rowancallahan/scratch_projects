@@ -9,7 +9,7 @@ for line in io.lines('nvim/words.tsv') do   -- word <tab> what the reading font 
 end
 assert(n > 9000)
 vim.o.lines, vim.o.columns = 20, 60
-vim.api.nvim_buf_set_lines(0, 0, -1, false, { 'the ship', 'with open(path) as f:', 'if a <= b and a <=> b:' })
+vim.api.nvim_buf_set_lines(0, 0, -1, false, { 'the ship', 'with open(path) as f:', 'if a <= b and a <=> b:', 'x = 1  ' })
 vim.bo.filetype = 'python'; vim.cmd('syntax on'); vim.cmd('doautocmd BufWinEnter'); vim.cmd('redraw'); vim.wait(30)
 local function row(r) vim.cmd('redraw'); local s = {}; for c = 1, 24 do s[#s + 1] = vim.fn.screenstring(r, c) end; return (table.concat(s):gsub('%s+$', '')) end
 local ch = vim.fn.nr2char
@@ -18,6 +18,7 @@ go(1, 5); assert(row(1) == ch(0xE400) .. 'e ' .. 'ship', row(1))            -- c
 go(1, 0); assert(row(1) == 'the ' .. ch(0xE401) .. 'ip', row(1))            -- on th: only th splits
 assert(row(2) == 'wi' .. ch(0xE400) .. ' open(pa' .. ch(0xE400) .. ') as f:', row(2))
 assert(row(3) == 'if a ≤ b and a <=> b:', row(3))
+assert(row(4) == 'x = 1␣␣', row(4))
 local ns, found = vim.api.nvim_get_namespaces().blockfont, false
 for _, m in ipairs(vim.api.nvim_buf_get_extmarks(0, ns, { 1, 0 }, { 1, -1 }, { details = true })) do
   if m[3] == 2 then found = m[4].hl_group end end

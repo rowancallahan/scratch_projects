@@ -17,7 +17,8 @@ Every symbol is the same size and thickness and uses 2 to 4 lines. Mark inside c
 - `letter-duel.html`: download and open. Pick the easier word; copy the results code when done.
 - `block-font-practice.html`: download and open. Sample passages, reading timer, drill, key.
 - `BlockPractice.ttf` is for reading. `BlockCode.ttf` is for terminals and Neovim.
-- Neovim 0.10+: set the terminal font to `Block Code` and copy `nvim/blockfont.lua` to `~/.config/nvim/plugin/`.
+- `classic/`: ordinary fonts with the combos added as squeezed letter pairs, nothing new to learn. `DenseSerif` (Times style) and `DenseSans` (narrow) for text, `DenseCode` (based on Iosevka) for Neovim. Built by `classic.py` from the `@fontsource/iosevka` and `@fontsource/roboto-condensed` npm packages, converted to ttf.
+- Neovim 0.10+: set the terminal font to `Block Code` or `Dense Code` and copy `nvim/blockfont.lua` to `~/.config/nvim/plugin/`.
   `th`, `sh`, `ee` and the other combos take one cell and split apart under the cursor. `:BlockToggle` switches it off.
   `<=`, `!=`, `->` are also ordinary ligatures in the font, for terminals that support them.
 - Mac: double-click a `.ttf`, then Install. macOS cannot use it for menus and system text.
@@ -25,7 +26,7 @@ Every symbol is the same size and thickness and uses 2 to 4 lines. Mark inside c
 
 ## Rebuild
 ```
-pip install fonttools shapely brotli uharfbuzz cmudict wordfreq
+pip install fonttools skia-pathops pillow numpy shapely brotli uharfbuzz cmudict wordfreq
 python3 build.py Inter-Regular.otf
 python3 check.py Inter-Regular.otf   # shaping tests
 python3 page.py; python3 duel.py
@@ -34,6 +35,6 @@ node tester_test.js; node duel_test.js; node renders.js   # need playwright
 ```
 `syllables/` holds an earlier stacked-syllable build. Its check needs its own fonts built first.
 
-`stretch.py` compares letter proportions at equal space per letter using a blur model; `renders/13-stretch.png` shows them.
+`compare.py` and `contest.py` estimate the space each font needs to be equally clear when small (`renders/14-contest.png`). `robust.py` repeats that with other assumptions: Block needs 47-89% of the space of Times, a plain narrow sans 58-68%. `stretch.py` compares letter proportions at equal space per letter using a blur model; `renders/13-stretch.png` shows them.
 
 Numbers derive from Liberation Serif (OFL, see `LICENSE-Liberation-OFL.txt`). Some symbols derive from Inter (SIL Open Font License 1.1, see `LICENSE-Inter-OFL.txt`); the fonts are under the same licence.

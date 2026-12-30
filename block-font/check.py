@@ -1,5 +1,6 @@
 """Shaping tests. In the output (x) = silent, x* = soft, [xy] = combined symbol."""
 import sys, uharfbuzz as hb, cmudict
+import build as B
 from wordfreq import top_n_list
 class F:
     def __init__(s, path): s.f = hb.Font(hb.Face(hb.Blob.from_file_path(path)))
@@ -20,10 +21,10 @@ CASES = {"yes": "yes", "eye": "ey(e)", "style": "styl(e)", "change": "[ch]ang*(e
   "climb": "clim(b)", "doing": "doi[ng]", "coin": "c[oi]n", "play": "pl[ay]", "true": "tru(e)", "Then": "[TH]en", "KNIFE": "(K)NIF(E)"}
 for f in fonts:
     for w, want in CASES.items(): assert show(f, w) == want, (w, show(f, w), want)
-    for t in [chr(c) for c in range(32, 127)] + ["th", "oo"]: assert f.shape(t)[1] == .333, t
+    for t in [chr(c) for c in range(32, 127)] + ["th", "oo"]: assert f.shape(t)[1] == B.W / 1000, t
 for code in map(F, ("BlockCode.ttf", "BlockCode-Italic.ttf", "BlockCode-Bold.ttf")):
   for t in ["this = that[oo] -> check", "return x != y  # the end", "|~^{}<>`@$%&*"]:
-    g, w = code.shape(t); assert len(g) == len(t) and abs(w - .333 * len(t)) < 1e-9 and ".notdef" not in g, (t, g, w)
+    g, w = code.shape(t); assert len(g) == len(t) and abs(w - B.W / 1000 * len(t)) < 1e-9 and ".notdef" not in g, (t, g, w)
 D = cmudict.dict(); ok = []; bad = []
 for w in top_n_list("en", 5000):
     if not (w.isascii() and w.isalpha() and w in D and len(w) > 2): continue

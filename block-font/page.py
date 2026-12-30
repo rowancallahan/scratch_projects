@@ -30,6 +30,9 @@ QUESTIONS={"New: the ferry":["What did Tom miss, and by how much?","What was the
 "New: ants":["What does a scout leave on the way home?","Why does the best path get stronger?","What happens when the food runs out?"],
 "New: Python code":["Which shops are skipped?","What order is the result in?","What does the last line print?"]}
 ask={PASS[k]:v for k,v in QUESTIONS.items()}
+for fam in ("Serif","Sans"):
+    f=TTFont(f"classic/Dense{fam}.ttf"); f.flavor="woff2"; f.save("t.woff2")
+    css+=f"@font-face{{font-family:'Dense {fam}';src:url(data:font/woff2;base64,{base64.b64encode(open('t.woff2','rb').read()).decode()})}}\n"
 order=sorted(ns["SHAPES"],key=lambda k:(len(k),k))
 key="".join(f"<div class=k><b>{k}</b><span class=t>{k}</span></div>" for k in order)
 open("block-font-practice.html","w").write(f"""<!DOCTYPE html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Block font practice</title><meta name="claude:search" content="A practice page for an experimental reading font whose letters are tall, narrow and equal in size, with pairs such as th, ch and ee drawn as one symbol. It has sample passages with a reading timer, a word drill and a key to every symbol."><style>
@@ -41,10 +44,10 @@ textarea{{width:100%;box-sizing:border-box;font:inherit;height:90px}}.t{{font-fa
 #w{{font-size:72px;line-height:1.3}}input,select,button{{font:inherit}}h2{{font-size:18px;margin-top:32px}}</style>
 <h2>Read a sample</h2><p>Pick one font, read a passage you have not seen, and time it.</p>
 <select id=p aria-label=Passage>{"".join(f'<option value="{html.escape(v)}">{k}' for k,v in PASS.items())}</select>
-<select id=v aria-label=Font><option value="">Both<option value=0>Normal only<option value=1>Block only</select>
+<select id=v aria-label=Font><option value="">All<option value=0>Normal only<option value=1>Block only<option value=2>Times + combos only<option value=3>Narrow + combos only</select>
 <button id=g>Start timer</button> <span id=z></span><details><summary>Edit the text</summary><textarea id=i>{open('sample.txt').read().strip()}</textarea></details>
 <label>Size <input type=range id=s min=8 max=48 value=22> <output id=o></output></label>
-<div id=cols><div><b>Normal</b><div></div></div><div><b>Block Practice</b><div class=t></div></div></div>
+<div id=cols><div><b>Normal</b><div></div></div><div><b>Block</b><div class=t></div></div><div><b>Times + combos</b><div style="font-family:'Dense Serif'"></div></div><div><b>Narrow + combos</b><div style="font-family:'Dense Sans'"></div></div></div>
 <div id=ask></div><h2>Drill: type the word shown</h2><button id=r>Reveal</button><div id=w class=t></div><input id=a autocomplete=off autocapitalize=off spellcheck=false aria-label="Your answer"> <span id=c></span>
 <h2>Key</h2><div id=key>{key}</div>
 <h2>Rules</h2><p>Mark inside c or g = soft (s, j). Underline = capital. Overline = italic.</p>
